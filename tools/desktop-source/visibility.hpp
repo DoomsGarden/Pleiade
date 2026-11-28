@@ -216,6 +216,11 @@ struct Scout {
         destination = target;
         commanded = true;
     }
+    void halt() {
+        path.clear();
+        step = 0;
+        destination.reset();
+    }
     bool moveToward(V3 target, float &remaining) {
         auto offset = target - position;
         offset.y = 0;

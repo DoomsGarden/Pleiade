@@ -161,6 +161,55 @@ static void checkGroupOrders() {
         assert(a.objects[i].gpu.model.v == b.objects[i].gpu.model.v);
 }
 
+static void checkHaltOrder() {
+    VisibilityMap map;
+    ScoutGroup group;
+    group.selected.fill(true);
+    assert(group.command(map, {24.3f, 0, 5.9f}));
+    for (int frame = 0; frame < 8; ++frame)
+        for (auto &scout : group.scouts)
+            scout.advance(map, .1);
+    const auto moving = group.scouts;
+    group.selected.fill(false);
+    assert(!group.haltSelected());
+    group.select(0, false);
+    group.select(2, true);
+    const auto selected = group.selected;
+    assert(group.haltSelected());
+    assert(group.selected == selected);
+    assert(group.scouts[1].path == moving[1].path && group.scouts[1].step == moving[1].step);
+    for (size_t i : {0u, 2u}) {
+        assert(!moving[i].path.empty() && moving[i].step < moving[i].path.size());
+        assert(group.scouts[i].path.empty() && group.scouts[i].step == 0);
+        assert(length(group.scouts[i].heading - moving[i].heading) == 0);
+    }
+    for (int frame = 0; frame < 8; ++frame)
+        for (auto &scout : group.scouts)
+            scout.advance(map, .1);
+    assert(length(group.scouts[1].position - moving[1].position) > 0);
+    for (size_t i : {0u, 2u})
+        assert(length(group.scouts[i].position - moving[i].position) == 0);
+
+    group.select(0, false);
+    const V3 stopped = group.scouts[0].position;
+    const V3 cell = map.position(map.index(stopped.x, stopped.z));
+    const V3 nearby = cell + V3{stopped.x > cell.x ? -.75f : .75f, 0, 0};
+    assert(group.command(map, nearby));
+    assert(group.scouts[0].path.empty());
+    assert(length(group.scouts[0].position - stopped) == 0);
+    group.scouts[0].advance(map, .05);
+    const V3 approaching = group.scouts[0].position;
+    assert(length(approaching - stopped) > 0 && approaching.x != nearby.x);
+    assert(group.haltSelected());
+    for (int frame = 0; frame < 8; ++frame)
+        group.scouts[0].advance(map, .1);
+    assert(length(group.scouts[0].position - approaching) == 0);
+    assert(group.command(map, nearby));
+    for (int frame = 0; frame < 20; ++frame)
+        group.scouts[0].advance(map, .1);
+    assert(group.scouts[0].position.x == nearby.x && group.scouts[0].position.z == nearby.z);
+}
+
 static void checkGroupVisibility() {
     const std::array<V3, 2> observers{{{1, terrainHeight(1, 1), 1}, {11, terrainHeight(11, 1), 1}}};
     VisibilityMap first, second, shared;
@@ -222,7 +271,8 @@ int main() {
     checkPicking();
     checkScoutOrder();
     checkGroupOrders();
+    checkHaltOrder();
     checkGroupVisibility();
     checkResidentTerrain();
-    std::cout << "PASS: strategy picking, separate formation, shared visibility and resident terrain\n";
+    std::cout << "PASS: strategy picking, separate formation, halt orders, shared visibility and resident terrain\n";
 }

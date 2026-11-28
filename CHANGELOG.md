@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.036 — alto de exploradores
+
+- En el recorrido estratégico nativo, pulsa X para detener a los exploradores seleccionados. Conservan la selección y puedes darles una nueva orden desde donde se detuvieron.
+
+---
+
 # Versión de prueba 0.000.00.035 — sombras de vegetación con viento
 
 - La sombra de las ramas y hojas que mueve el viento se actualiza también con cielo despejado. El mapa de sombras se reutiliza entre actualizaciones.

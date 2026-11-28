@@ -21,6 +21,7 @@
 #include <optional>
 #include <sstream>
 #include <thread>
+#include <variant>
 
 namespace pl {
 using Clock = std::chrono::steady_clock;
@@ -651,11 +652,12 @@ int run(int argc, char **argv) {
         float x, y;
         bool additive;
     };
+    struct StrategyHalt {};
     struct StrategyView {
         Camera camera;
         float aspect;
     };
-    std::vector<StrategyClick> pendingPicks;
+    std::vector<std::variant<StrategyClick, StrategyHalt>> pendingStrategyInputs;
     std::optional<StrategyView> presentedStrategy;
     Uint16 modifiers = SDL_GetModState();
     const char *orderStatus = nullptr;
@@ -668,7 +670,7 @@ int run(int argc, char **argv) {
               << (o.walkDemo ? "Space jump\n" : "Q/E inspection height\n")
               << "F1 help, F2 culling, F3 shadows, F4 HUD, F12 screenshot, Escape exit\n";
     if (visibility)
-        std::cout << "LMB select or order, Shift+LMB add scout\n";
+        std::cout << "LMB select or order, Shift+LMB add scout, X stop selected scouts\n";
     const int limit = o.frames ? o.frames + o.warmup : 0;
     std::vector<Sample> samples;
     samples.reserve(limit ? limit : 10000);
@@ -726,7 +728,7 @@ int run(int argc, char **argv) {
                 mouse = false;
                 jumpQueued = false;
                 modifiers = KMOD_NONE;
-                pendingPicks.clear();
+                pendingStrategyInputs.clear();
             }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
                 modifiers = SDL_GetModState();
@@ -752,9 +754,10 @@ int run(int argc, char **argv) {
                 int windowWidth, windowHeight;
                 SDL_GetWindowSize(platform.window, &windowWidth, &windowHeight);
                 if (windowWidth > 0 && windowHeight > 0)
-                    pendingPicks.push_back({2.f * (event.button.x + .5f) / windowWidth - 1,
-                                            1 - 2.f * (event.button.y + .5f) / windowHeight,
-                                            (modifiers & KMOD_SHIFT) != 0});
+                    pendingStrategyInputs.push_back(
+                        StrategyClick{2.f * (event.button.x + .5f) / windowWidth - 1,
+                                      1 - 2.f * (event.button.y + .5f) / windowHeight,
+                                      (modifiers & KMOD_SHIFT) != 0});
             }
             if (event.type == SDL_MOUSEWHEEL && camera.strategy && !o.benchmark)
                 camera.distance = std::clamp(camera.distance - event.wheel.y * 2.f, 8.f, 100.f);
@@ -767,6 +770,8 @@ int run(int argc, char **argv) {
                 if (!o.benchmark) {
                     if (key == SDLK_SPACE && o.walkDemo && !camera.strategy)
                         jumpQueued = true;
+                    if (key == SDLK_x && visibility && presentedStrategy && camera.strategy)
+                        pendingStrategyInputs.push_back(StrategyHalt{});
                     if (key == SDLK_TAB && !cinematic) {
                         if (!camera.strategy && o.walkDemo) {
                             camera.target = player.position();
@@ -776,7 +781,7 @@ int run(int argc, char **argv) {
                         scoutGroup.selected.fill(false);
                         orderStatus = nullptr;
                         jumpQueued = false;
-                        pendingPicks.clear();
+                        pendingStrategyInputs.clear();
                         ++toggles;
                     }
                     if (key == SDLK_F2)
@@ -916,21 +921,30 @@ int run(int argc, char **argv) {
             if (visibility) {
                 auto fogStart = Clock::now();
                 visibility->rebuild(scene);
-                if (presentedStrategy && !pendingPicks.empty() && worldStats.pending == 0) {
+                if (presentedStrategy && !pendingStrategyInputs.empty() && worldStats.pending == 0) {
                     constexpr uint64_t structureId = 0;
                     std::vector<StrategyPickTarget> targets;
-                    for (size_t i = 0; i < ScoutGroup::size; ++i)
-                        targets.push_back({i + 1, scoutGroup.scouts[i].position + V3{0, .9f, 0},
-                                           {.75f, .9f, .75f}});
-                    for (const auto &object : scene.objects)
-                        if (object.visible && (object.mesh == MeshType::Cube || object.mesh == MeshType::Roof ||
-                                               object.mesh == MeshType::HipRoof))
-                            targets.push_back({structureId, object.center, object.half});
                     const auto loadedHeight = [&](float x, float z) {
                         return visibility->residentCell(visibility->index(x, z))
                                    ? terrainHeight(x, z) : std::numeric_limits<float>::quiet_NaN();
                     };
-                    for (const auto &click : pendingPicks) {
+                    for (const auto &input : pendingStrategyInputs) {
+                        if (std::holds_alternative<StrategyHalt>(input)) {
+                            if (scoutGroup.haltSelected())
+                                orderStatus = "SCOUTS STOPPED";
+                            continue;
+                        }
+                        if (targets.empty()) {
+                            for (size_t i = 0; i < ScoutGroup::size; ++i)
+                                targets.push_back({i + 1, scoutGroup.scouts[i].position + V3{0, .9f, 0},
+                                                   {.75f, .9f, .75f}});
+                            for (const auto &object : scene.objects)
+                                if (object.visible && (object.mesh == MeshType::Cube ||
+                                                       object.mesh == MeshType::Roof ||
+                                                       object.mesh == MeshType::HipRoof))
+                                    targets.push_back({structureId, object.center, object.half});
+                        }
+                        const auto &click = std::get<StrategyClick>(input);
                         const auto hit = pickStrategy(presentedStrategy->camera, click.x, click.y,
                                                       presentedStrategy->aspect, targets, loadedHeight);
                         if (hit && hit->entity && *hit->entity != structureId) {
@@ -944,7 +958,7 @@ int run(int argc, char **argv) {
                         }
                     }
                 }
-                pendingPicks.clear();
+                pendingStrategyInputs.clear();
                 if (worldStats.pending == 0)
                     for (auto &scout : scoutGroup.scouts)
                         scout.advance(*visibility,
@@ -1064,7 +1078,7 @@ int run(int argc, char **argv) {
                 const char *hint = worldStats.pending > 0 ? "LOADING TERRAIN"
                                    : !camera.strategy    ? "TAB STRATEGY VIEW"
                                    : orderStatus         ? orderStatus
-                                   : selectedCount       ? "CLICK TERRAIN TO MOVE"
+                                   : selectedCount       ? "CLICK: MOVE / X: STOP"
                                                          : "CLICK SCOUT TO SELECT";
                 ui.text(mx, my - 11, hint, 1, {.7f, .9f, 1, 1});
                 for (int z = 0; z < 32; ++z)

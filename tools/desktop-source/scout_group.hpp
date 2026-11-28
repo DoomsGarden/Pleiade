@@ -26,6 +26,17 @@ struct ScoutGroup {
     }
     size_t selectionCount() const { return std::count(selected.begin(), selected.end(), true); }
 
+    bool haltSelected() {
+        bool halted = false;
+        for (size_t i = 0; i < size; ++i) {
+            if (!selected[i])
+                continue;
+            scouts[i].halt();
+            halted = true;
+        }
+        return halted;
+    }
+
     bool command(const VisibilityMap &map, V3 anchor) {
         const int center = map.index(anchor.x, anchor.z);
         const size_t count = selectionCount();
