@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.039 — contacto con troncos en Orilla
+
+- Al caminar por la demo nativa de Orilla, los troncos detienen al personaje. Las formas de contacto siguen la geometría de la base del árbol.
+
+---
+
 # Versión de prueba 0.000.00.038 — colisiones en la orilla nativa
 
 - En la demo nativa de Orilla, el recorrido a pie detecta las rocas y los bloques de la escena. Sus cajas delimitadoras sirven de superficies de colisión para el controlador de primera persona.

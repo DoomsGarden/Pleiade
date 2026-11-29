@@ -572,6 +572,22 @@ CinematicTrack demoTrack(const Options &o) {
         {10, offset + V3{-6, 7.4f, 7}, offset + V3{1, 3.2f, -2.5f}, 60},
     });
 }
+
+WalkSolid trunkWalkSolid(const Object &trunk) {
+    const float limit = std::numeric_limits<float>::max();
+    V3 lo{limit, limit, limit}, hi{-limit, -limit, -limit};
+    // The rendered trunk defines the footprint and its full height. The
+    // scene's culling box also allows for the rotated mesh's unused corners.
+    buildVegetationMesh(MeshType::TreeTrunk, [&](const Vertex &a, const Vertex &b, const Vertex &c, bool) {
+        for (const auto &vertex : {a, b, c}) {
+            const V4 p = trunk.gpu.model * V4{vertex.p.x, vertex.p.y, vertex.p.z, 1};
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+        }
+    });
+    return {(lo + hi) * .5f, (hi - lo) * .5f};
+}
+
 int run(int argc, char **argv) {
     Options o = parse(argc, argv);
     Platform platform(o);
@@ -593,9 +609,12 @@ int run(int argc, char **argv) {
     }
     if (o.walkDemo && !o.world) {
         // Use the scene boxes for static solids, including conservative bounds for irregular rocks.
-        for (const auto &object : scene.objects)
+        for (const auto &object : scene.objects) {
             if (object.mesh == MeshType::Cube || (o.shore && object.mesh == MeshType::RockDetail))
                 walkSolids.push_back({object.center, object.half});
+            else if (o.shore && object.visible && object.mesh == MeshType::TreeTrunk)
+                walkSolids.push_back(trunkWalkSolid(object));
+        }
     }
     std::unique_ptr<ProceduralWorld> world;
     if (o.world)
