@@ -841,11 +841,15 @@ int run(int argc, char **argv) {
         }
         auto eventsEnd = Clock::now();
         double fogUpdateMs = 0;
-        const bool fixedStepPlayback = (o.benchmark && !o.seconds) || (cinematic && limit);
-        if (o.world || o.shore || o.walkDemo)
-            simSteps = simulation.advance(fixedStepPlayback ? FixedSimulation::step : realDt);
+        const double shotTime = o.cinematicTime + (limit ? frame * FixedSimulation::step : elapsed);
+        if (!cinematic && (o.world || o.shore || o.walkDemo))
+            simSteps = simulation.advance(o.benchmark && !o.seconds ? FixedSimulation::step : realDt);
+        if (cinematic || o.world || o.shore) {
+            const double animationTime = cinematic ? shotTime : simulation.renderTime();
+            scene.time = (o.freeze ? 0.0 : animationTime) + (o.shore ? o.waterTime : 0);
+        }
         if (cinematic) {
-            const auto pose = cinematic->sample(o.cinematicTime + (limit ? frame * FixedSimulation::step : elapsed));
+            const auto pose = cinematic->sample(shotTime);
             camera.strategy = false;
             camera.pos = pose.position;
             camera.target = pose.target;
@@ -916,7 +920,6 @@ int run(int argc, char **argv) {
                     treeInspectionPlaced = true;
                 }
             }
-            scene.time = o.freeze ? 0 : simulation.renderTime() + (cinematic ? o.cinematicTime : 0);
             appendActors(scene, scene.time, o.actors);
             if (visibility) {
                 auto fogStart = Clock::now();
@@ -979,9 +982,6 @@ int run(int argc, char **argv) {
                 renderer.setVisibility(visibility.get(), o.fowCulling);
             }
         }
-        if (o.shore)
-            scene.time = (o.freeze ? 0.0 : simulation.renderTime() + (cinematic ? o.cinematicTime : 0)) +
-                         o.waterTime;
         auto updateEnd = Clock::now();
         for (auto [id, ms] : renderer.collectGPU()) {
             if (id < int(samples.size()))

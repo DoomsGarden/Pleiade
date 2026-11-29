@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.037 — reloj de cinemática
+
+- La cámara, los personajes y las animaciones de escena de la cinemática nativa comparten el tiempo de la toma. Las capturas a 60 pasos por segundo empiezan en el instante solicitado y el modo interactivo conserva la sincronía al recuperar un fotograma lento.
+
+---
+
 # Versión de prueba 0.000.00.036 — alto de exploradores
 
 - En el recorrido estratégico nativo, pulsa X para detener a los exploradores seleccionados. Conservan la selección y puedes darles una nueva orden desde donde se detuvieron.
