@@ -590,8 +590,11 @@ int run(int argc, char **argv) {
             scene.add(MeshType::Cube, {side * 1.25f, (bottom + lintel) * .5f, 12.f},
                       {.70f, lintel - bottom, .75f}, stone);
         scene.add(MeshType::Cube, {0, lintel + .20f, 12.f}, {3.2f, .40f, .75f}, stone);
+    }
+    if (o.walkDemo && !o.world) {
+        // Use the scene boxes for static solids, including conservative bounds for irregular rocks.
         for (const auto &object : scene.objects)
-            if (object.mesh == MeshType::Cube)
+            if (object.mesh == MeshType::Cube || (o.shore && object.mesh == MeshType::RockDetail))
                 walkSolids.push_back({object.center, object.half});
     }
     std::unique_ptr<ProceduralWorld> world;

@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.038 — colisiones en la orilla nativa
+
+- En la demo nativa de Orilla, el recorrido a pie detecta las rocas y los bloques de la escena. Sus cajas delimitadoras sirven de superficies de colisión para el controlador de primera persona.
+
+---
+
 # Versión de prueba 0.000.00.037 — reloj de cinemática
 
 - La cámara, los personajes y las animaciones de escena de la cinemática nativa comparten el tiempo de la toma. Las capturas a 60 pasos por segundo empiezan en el instante solicitado y el modo interactivo conserva la sincronía al recuperar un fotograma lento.
