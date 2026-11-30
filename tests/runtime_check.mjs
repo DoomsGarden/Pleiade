@@ -5,7 +5,7 @@ import {climateAt} from '../dist/climate.js';
 import {channel,lakeBank,waterBase,channelWaterExtent,createWatershed,driftSamples} from '../dist/watershed.js';
 import {plantContact} from '../dist/plant_contact.js';
 import {flightClearance,fly} from '../dist/flight.js';
-import {bridgeDescentFloor,createRiverBridge} from '../dist/river_bridge.js';
+import {bridgeAscentCeiling,bridgeDescentFloor,createRiverBridge} from '../dist/river_bridge.js';
 import {cloudTransmission,generateWorld} from '../dist/celestial.js';
 const weatherDraws=[];
 let id=0,boundFbo=null,activeUnit=0,currentProgram=null;const attachments=new Map(),textures=new Map(),buffers=new Map();let drawCalls=0;const uniformWrites=new Map();
@@ -741,3 +741,51 @@ const throughStone=romanSweep(1);
 assert(throughStone>romanBridge.deckY&&throughStone<romanBridge.deckY+flightClearance);
 closeTo(romanSweep(-1),throughStone,'the swept stone profile is symmetric in both crossing directions');
 console.log('PASS: bridge deck descent, held Q, touch, arch clearance, diagonal sweep and deck boundaries.');
+
+const centerKnot=bridge=>bridge.deckProfile[Math.floor(bridge.deckProfile.length/2)];
+const romanCeiling=centerKnot(romanBridge).bottom-flightClearance;
+launchAt(bridgePoint(romanBridge,0,romanCeiling-2),0);
+windowEvents.keydown(key('KeyE'));
+bridgeFrames(8);
+closeTo(bridgeEye()[1],romanCeiling,'E stops under the roman intrados');
+const romanRest=bridgeEye();
+bridgeFrames(3);
+assert.deepEqual(bridgeEye(),romanRest,'held E stays under the arch');
+windowEvents.keyup(key('KeyE'));
+
+launchAt(bridgePoint(romanBridge,0,romanCeiling-1.4,romanBridge.width/2+.3),acrossYaw);
+windowEvents.keydown(key('KeyW'));windowEvents.keydown(key('KeyE'));
+bridgeFrames();
+windowEvents.keyup(key('KeyW'));windowEvents.keyup(key('KeyE'));
+assert(bridgeEye()[2]<romanBridge.center[1]+romanBridge.width/2,'diagonal ascent enters the arch');
+assert(Math.abs(bridgeEye()[1]-romanCeiling)<.01,'diagonal ascent catches the stone ceiling');
+
+launchAt(bridgePoint(romanBridge,0,romanBridge.deckY+1),0);
+windowEvents.keydown(key('KeyE'));
+bridgeFrames();
+windowEvents.keyup(key('KeyE'));
+assert(bridgeEye()[1]>romanBridge.deckY+1,'the underside does not stop ascent above the deck');
+
+const tightStart=bridgePoint(romanBridge,0,romanCeiling-2,romanBridge.width/2+.3);
+const archCeiling=(from,to,surfaceAdjustedY)=>bridgeAscentCeiling(romanBridge,from,to,flightClearance,surfaceAdjustedY);
+const bankAt=bankHeight=>(x,z)=>{
+ const v=-(x-romanBridge.center[0])*az+(z-romanBridge.center[1])*ax;
+ return v<=romanBridge.width/2?bankHeight:romanCeiling-3;
+};
+const riseIntoBank=bankHeight=>fly(tightStart,acrossYaw,[1,0,1],.1,45,bankAt(bankHeight),undefined,archCeiling);
+const narrowPass=riseIntoBank(romanCeiling-.1);
+closeTo(narrowPass[1],romanCeiling-.1+flightClearance,'the narrow arch retains the lower clearance');
+assert(narrowPass[2]<tightStart[2],'the eye fits below the stone in the narrow arch');
+assert.deepEqual(riseIntoBank(romanCeiling+.25),tightStart,'diagonal ascent into an impassable arch keeps the previous safe position');
+
+pleiade.setWaterMode('falls');
+const fallsBridge=createRiverBridge('falls',createWatershed('falls',pleiade.world.seed),geometry.meshIds,{style:'roman'});
+const fallsKnot=fallsBridge.deckProfile[26],nextFallsKnot=fallsBridge.deckProfile[27];
+const fallsU=(fallsKnot.u+nextFallsKnot.u)/2;
+const fallsCeiling=(fallsKnot.bottom+nextFallsKnot.bottom)/2-flightClearance;
+launchAt(bridgePoint(fallsBridge,fallsU,fallsCeiling-1.25),0);
+rise.onpointerdown(finger);
+bridgeFrames(8);
+rise.onpointerup(finger);
+closeTo(bridgeEye()[1],fallsCeiling,'touch stops under the triangular intrados in the falls scene');
+console.log('PASS: roman intrados, held E, diagonal ascent, ascent above the deck and touch in the falls scene.');

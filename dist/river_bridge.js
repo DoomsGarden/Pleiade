@@ -15,6 +15,17 @@ const wood=27,stone=28;
 const plankTint=[.79,.73,.65],beamTint=[.65,.60,.55],stoneTint=[.80,.81,.78];
 
 export function bridgeDescentFloor(bridge,from,to,clearance){
+    return bridgeVerticalLimit(bridge,from,to,clearance,'top',1);
+}
+
+export function bridgeAscentCeiling(bridge,from,to,clearance,surfaceAdjustedY=to[1]){
+    if(bridge.style!=='roman')return Infinity;
+    return -bridgeVerticalLimit(bridge,from,to,clearance,'bottom',-1,surfaceAdjustedY);
+}
+
+// Measure height toward the clear side of the surface. Inverting Y for the
+// intrados lets both directions share the sweep against the mesh profile.
+function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjustedY=to[1]){
     const {center:[cx,cz],axis:[ax,az],span,width,deckProfile}=bridge;
     const x=from[0]-cx,z=from[2]-cz,dx=to[0]-from[0],dz=to[2]-from[2];
     const u=x*ax+z*az,v=-x*az+z*ax,du=dx*ax+dz*az,dv=-dx*az+dz*ax;
@@ -32,37 +43,38 @@ export function bridgeDescentFloor(bridge,from,to,clearance){
             if(enter>exit)return -Infinity;
         }
     }
-    const deckHeight=position=>{
+    const profileHeight=position=>{
         let i=1;
         while(i<deckProfile.length-1&&deckProfile[i].u<position)i++;
         const a=deckProfile[i-1],b=deckProfile[i];
-        return a.top+(b.top-a.top)*(position-a.u)/(b.u-a.u);
+        return sign*(a[surface]+(b[surface]-a[surface])*(position-a.u)/(b.u-a.u));
     };
-    const dy=to[1]-from[1];
-    let beforeY=from[1]+dy*enter,beforeHeight=deckHeight(u+du*enter);
-    if(beforeY<beforeHeight)return -Infinity;
-    let floor=-Infinity;
+    const yStart=sign*from[1],dy=sign*surfaceAdjustedY-yStart;
+    let beforeY=yStart+dy*enter,beforeHeight=profileHeight(u+du*enter);
+    // Enter on the side reached by the requested movement before terrain lifts the eye.
+    if(yStart+sign*(to[1]-from[1])*enter<beforeHeight)return -Infinity;
+    let limit=-Infinity;
     const visit=(t,height)=>{
-        const y=from[1]+dy*t;
+        const y=yStart+dy*t;
         const beforeGap=beforeY-beforeHeight-clearance,gap=y-height-clearance;
-        if(floor===-Infinity&&Math.min(beforeGap,gap)<=0){
+        if(limit===-Infinity&&Math.min(beforeGap,gap)<=0){
             const fraction=beforeGap<=0?0:beforeGap/(beforeGap-gap);
-            floor=beforeHeight+(height-beforeHeight)*fraction+clearance;
+            limit=beforeHeight+(height-beforeHeight)*fraction+clearance;
         }
-        // A descending move can still travel along the deck after contact.
-        if(floor!==-Infinity)floor=Math.max(floor,height+clearance);
+        // Preserve clearance along the rest of the horizontal motion.
+        if(limit!==-Infinity)limit=Math.max(limit,height+clearance);
         beforeHeight=height;
         beforeY=y;
     };
     if(du!==0){
         const first=du>0?0:deckProfile.length-1,step=du>0?1:-1;
         for(let i=first;i>=0&&i<deckProfile.length;i+=step){
-            const {u:position,top}=deckProfile[i],t=(position-u)/du;
-            if(t>enter&&t<exit)visit(t,top);
+            const knot=deckProfile[i],t=(knot.u-u)/du;
+            if(t>enter&&t<exit)visit(t,sign*knot[surface]);
         }
     }
-    visit(exit,deckHeight(u+du*exit));
-    return floor;
+    visit(exit,profileHeight(u+du*exit));
+    return limit;
 }
 
 // The crossing frame uses the local normal of the river centreline. All

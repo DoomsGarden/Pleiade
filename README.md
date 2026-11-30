@@ -59,6 +59,8 @@ Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de
 
 En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección superior al puente. Al volar y bajar con **Q** o **Bajar**, la cámara se detiene sobre el tablero central. El vano del puente romano sigue abierto al vuelo.
 
+Bajo el puente romano, **E** o **Subir** detiene el ascenso antes de tocar la cara interior del arco. Puedes avanzar por el vano a baja altura.
+
 ## Regenerar materiales y escenas
 
 Blender genera los mapas de color, opacidad, normales tangentes y rugosidad del atlas. El exportador C++ actualiza las mallas y las escenas de referencia del visor desde el renderer.

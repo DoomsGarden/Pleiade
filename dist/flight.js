@@ -5,7 +5,7 @@ export function flightLimits(altitude) {
     return [Math.max(.1, (altitude - 60) * .02), Math.max(250, altitude * 1.6 + 150)];
 }
 
-export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor) {
+export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor, ascentCeiling) {
     const [forward, right, vertical] = axes;
     const magnitude = Math.hypot(forward, right, vertical);
     const speed = 8 + Math.min(352, Math.max(0, eye[1]) * .7);
@@ -22,6 +22,14 @@ export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor) {
         minimum=Math.max(minimum,surfaceAt(eye[0]+(x-eye[0])*t,eye[2]+(z-eye[2])*t)+flightClearance);
     }
     const nextY=Math.max(y,minimum);
-    const deckFloor=descentFloor&&vertical<0&&nextY<eye[1]?descentFloor(eye,[x,nextY,z]):-Infinity;
-    return [x, Math.max(nextY,deckFloor), z];
+    if(descentFloor&&vertical<0&&nextY<eye[1]){
+        return [x,Math.max(nextY,descentFloor(eye,[x,nextY,z])),z];
+    }
+    if(ascentCeiling&&vertical>0&&y>eye[1]){
+        const archCeiling=ascentCeiling(eye,[x,y,z],nextY);
+        // Keep the eye out of both water and stone when the gap is too low.
+        if(minimum>=archCeiling+flightClearance)return eye;
+        return [x,Math.max(minimum,Math.min(nextY,archCeiling)),z];
+    }
+    return [x,nextY,z];
 }

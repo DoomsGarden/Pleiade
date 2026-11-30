@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.042 — altura bajo el arco romano
+
+- En Río y Cascada, al subir bajo el puente romano la cámara se detiene antes de atravesar la cara interior del arco. El vano admite el paso horizontal a baja altura.
+
+---
+
 # Versión de prueba 0.000.00.041 — descenso sobre puentes
 
 - En Río y Cascada, el vuelo se detiene antes de atravesar desde arriba el tablero central de la pasarela de madera y del puente romano. Se puede seguir volando por debajo del arco.
