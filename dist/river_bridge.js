@@ -14,6 +14,57 @@ const minimumClearance=.26;
 const wood=27,stone=28;
 const plankTint=[.79,.73,.65],beamTint=[.65,.60,.55],stoneTint=[.80,.81,.78];
 
+export function bridgeDescentFloor(bridge,from,to,clearance){
+    const {center:[cx,cz],axis:[ax,az],span,width,deckProfile}=bridge;
+    const x=from[0]-cx,z=from[2]-cz,dx=to[0]-from[0],dz=to[2]-from[2];
+    const u=x*ax+z*az,v=-x*az+z*ax,du=dx*ax+dz*az,dv=-dx*az+dz*ax;
+    let enter=0,exit=1;
+    // Clip the sweep to the oriented central deck, including diagonal moves
+    // that cross a corner with both endpoints outside it.
+    for(const [start,delta,extent] of [[u,du,span/2],[v,dv,width/2]]){
+        const half=extent+1e-8; // roundoff at the rotated edge
+        if(delta===0){
+            if(Math.abs(start)>half)return -Infinity;
+        }else{
+            const a=(-half-start)/delta,b=(half-start)/delta;
+            enter=Math.max(enter,Math.min(a,b));
+            exit=Math.min(exit,Math.max(a,b));
+            if(enter>exit)return -Infinity;
+        }
+    }
+    const deckHeight=position=>{
+        let i=1;
+        while(i<deckProfile.length-1&&deckProfile[i].u<position)i++;
+        const a=deckProfile[i-1],b=deckProfile[i];
+        return a.top+(b.top-a.top)*(position-a.u)/(b.u-a.u);
+    };
+    const dy=to[1]-from[1];
+    let beforeY=from[1]+dy*enter,beforeHeight=deckHeight(u+du*enter);
+    if(beforeY<beforeHeight)return -Infinity;
+    let floor=-Infinity;
+    const visit=(t,height)=>{
+        const y=from[1]+dy*t;
+        const beforeGap=beforeY-beforeHeight-clearance,gap=y-height-clearance;
+        if(floor===-Infinity&&Math.min(beforeGap,gap)<=0){
+            const fraction=beforeGap<=0?0:beforeGap/(beforeGap-gap);
+            floor=beforeHeight+(height-beforeHeight)*fraction+clearance;
+        }
+        // A descending move can still travel along the deck after contact.
+        if(floor!==-Infinity)floor=Math.max(floor,height+clearance);
+        beforeHeight=height;
+        beforeY=y;
+    };
+    if(du!==0){
+        const first=du>0?0:deckProfile.length-1,step=du>0?1:-1;
+        for(let i=first;i>=0&&i<deckProfile.length;i+=step){
+            const {u:position,top}=deckProfile[i],t=(position-u)/du;
+            if(t>enter&&t<exit)visit(t,top);
+        }
+    }
+    visit(exit,deckHeight(u+du*exit));
+    return floor;
+}
+
 // The crossing frame uses the local normal of the river centreline. All
 // geometry and clearance measurements use the same points in that frame.
 export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='timber'}={}){
@@ -143,6 +194,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         }
     }
     return {objects,focus:point(0,deckY+.28),center,axis,span:2*halfSpan,width,deckY,designWater,
+        deckProfile:[{u:-halfSpan,top:deckY},{u:halfSpan,top:deckY}],
         clearance:underside-designWater,floodRise,supports,approaches};
 }
 
@@ -328,6 +380,7 @@ function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
     }));
     const [left,right]=ramps;
     return {objects,meshes,style:'roman',focus:point(0,springY+radius*.48),center,axis,span:radius*2,width:deckWidth,
+        deckProfile:barrel,
         deckY,designWater,clearance:springY-designWater,floodRise,supports,approaches,arch:{radius,springY},
         footprint:{minU:left[0].u,maxU:right.at(-1).u,halfWidth:sideWall+.045}};
 }

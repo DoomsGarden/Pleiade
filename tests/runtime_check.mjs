@@ -4,8 +4,8 @@ import {copyPrototype, createBiome, terrainPieces} from '../dist/biomes.js';
 import {climateAt} from '../dist/climate.js';
 import {channel,lakeBank,waterBase,channelWaterExtent,createWatershed,driftSamples} from '../dist/watershed.js';
 import {plantContact} from '../dist/plant_contact.js';
-import {fly} from '../dist/flight.js';
-import {createRiverBridge} from '../dist/river_bridge.js';
+import {flightClearance,fly} from '../dist/flight.js';
+import {bridgeDescentFloor,createRiverBridge} from '../dist/river_bridge.js';
 import {cloudTransmission,generateWorld} from '../dist/celestial.js';
 const weatherDraws=[];
 let id=0,boundFbo=null,activeUnit=0,currentProgram=null;const attachments=new Map(),textures=new Map(),buffers=new Map();let drawCalls=0;const uniformWrites=new Map();
@@ -655,3 +655,89 @@ pleiade.setQuality('balanced');
 pleiade.render();
 assert.equal(shadowPasses,buildingPasses+1,'a new shadow texture still requires a pass');
 console.log('PASS: 3 Hz wind shadow updates, rewind, pause, wind strength changes, shadow toggle and static caching. Mock only.');
+
+pleiade.setWaterMode('river');
+const bridgeBed=createWatershed('river',pleiade.world.seed);
+const [timberBridge,romanBridge]=['timber','roman'].map(style=>createRiverBridge('river',bridgeBed,geometry.meshIds,{style}));
+const bridgePoint=(bridge,u,y,v=0)=>{
+ const [x,z]=bridge.center,[ax,az]=bridge.axis;
+ return [x+ax*u-az*v,y,z+az*u+ax*v];
+};
+let bridgeClock=4000;
+const bridgeFrames=(count=1)=>{
+ for(let i=0;i<count;i++)nextFrame(bridgeClock+=250);
+};
+const launchAt=(target,yaw)=>{
+ pleiade.state.paused=true;
+ bridgeFrames();
+ pleiade.setAtmosphere({altitude:target[1]});
+ Object.assign(pleiade.camera,{target,yaw});
+ el('fly').onclick();
+ pleiade.state.paused=false;
+ bridgeFrames();
+};
+const bridgeEye=()=>pleiade.report().flight.eye;
+const selectBridge=style=>{
+ el('bridge-style').value=style;
+ el('bridge-style').onchange();
+};
+const closeTo=(actual,expected,message)=>assert(Math.abs(actual-expected)<1e-6,message);
+launchAt(bridgePoint(timberBridge,0,16),0);
+windowEvents.keydown(key('KeyQ'));
+bridgeFrames(10);
+closeTo(bridgeEye()[1],timberBridge.deckY+flightClearance,'Q stops above the timber deck');
+const timberRest=bridgeEye();
+bridgeFrames(3);
+assert.deepEqual(bridgeEye(),timberRest,'held Q does not move through the deck or bounce');
+windowEvents.keyup(key('KeyQ'));
+
+selectBridge('roman');
+const slopeU=romanBridge.span*.31;
+const upperIndex=romanBridge.deckProfile.findIndex(knot=>knot.u>=slopeU);
+const lowerDeck=romanBridge.deckProfile[upperIndex-1],upperDeck=romanBridge.deckProfile[upperIndex];
+const slopeY=lowerDeck.top+(upperDeck.top-lowerDeck.top)*(slopeU-lowerDeck.u)/(upperDeck.u-lowerDeck.u);
+launchAt(bridgePoint(romanBridge,slopeU,16),0);
+const sink=el('fly-sink');
+sink.onpointerdown({button:0,pointerId:61});
+bridgeFrames(8);
+sink.onpointerup({pointerId:61});
+closeTo(bridgeEye()[1],slopeY+flightClearance,'touch stops above the sloped stone mesh');
+
+const [ax,az]=romanBridge.axis;
+const acrossYaw=Math.atan2(az,-ax);
+const under=bridgePoint(romanBridge,0,4,romanBridge.width/2+.3);
+launchAt(under,acrossYaw);
+windowEvents.keydown(key('KeyW'));
+bridgeFrames(2);
+windowEvents.keyup(key('KeyW'));
+closeTo(bridgeEye()[1],under[1],'level flight can pass beneath the roman arch');
+assert(bridgeEye()[2]<romanBridge.center[1]-romanBridge.width/2);
+launchAt(bridgePoint(romanBridge,0,4),acrossYaw);
+windowEvents.keydown(key('KeyQ'));
+bridgeFrames(4);
+windowEvents.keyup(key('KeyQ'));
+assert(bridgeEye()[1]<3,'descending from beneath the deck must not lift the eye');
+
+launchAt(bridgePoint(romanBridge,0,romanBridge.deckY+1.5,romanBridge.width/2+1.25),acrossYaw);
+windowEvents.keydown(key('KeyW'));windowEvents.keydown(key('KeyQ'));
+bridgeFrames();
+windowEvents.keyup(key('KeyW'));windowEvents.keyup(key('KeyQ'));
+closeTo(bridgeEye()[1],romanBridge.deckY+flightClearance,'diagonal descent catches the deck on entry');
+assert(bridgeEye()[2]<romanBridge.center[1]+romanBridge.width/2,'diagonal descent preserves horizontal travel');
+
+const sweep=(u,v)=>bridgeDescentFloor(timberBridge,bridgePoint(timberBridge,u,16,v),bridgePoint(timberBridge,u,1,v),flightClearance);
+closeTo(sweep(0,timberBridge.width/2),timberBridge.deckY+flightClearance,'the transformed edge belongs to the deck');
+assert.equal(sweep(0,timberBridge.width/2+.001),-Infinity);
+assert.equal(sweep(timberBridge.span/2+.001,0),-Infinity);
+const crossingFloor=bridgeDescentFloor(timberBridge,bridgePoint(timberBridge,0,timberBridge.deckY+2,2),
+ bridgePoint(timberBridge,0,timberBridge.deckY+.1,-2),flightClearance);
+closeTo(crossingFloor,timberBridge.deckY+flightClearance,'a descending sweep can hit between two positions outside the deck');
+const romanSweep=direction=>{
+ const u=direction*(romanBridge.span/2+1);
+ return bridgeDescentFloor(romanBridge,bridgePoint(romanBridge,-u,romanBridge.deckY+3),
+  bridgePoint(romanBridge,u,romanBridge.deckY-1),flightClearance);
+};
+const throughStone=romanSweep(1);
+assert(throughStone>romanBridge.deckY&&throughStone<romanBridge.deckY+flightClearance);
+closeTo(romanSweep(-1),throughStone,'the swept stone profile is symmetric in both crossing directions');
+console.log('PASS: bridge deck descent, held Q, touch, arch clearance, diagonal sweep and deck boundaries.');

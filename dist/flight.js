@@ -5,7 +5,7 @@ export function flightLimits(altitude) {
     return [Math.max(.1, (altitude - 60) * .02), Math.max(250, altitude * 1.6 + 150)];
 }
 
-export function fly(eye, yaw, axes, seconds, edge, surfaceAt) {
+export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor) {
     const [forward, right, vertical] = axes;
     const magnitude = Math.hypot(forward, right, vertical);
     const speed = 8 + Math.min(352, Math.max(0, eye[1]) * .7);
@@ -21,5 +21,7 @@ export function fly(eye, yaw, axes, seconds, edge, surfaceAt) {
         const t=i/steps;
         minimum=Math.max(minimum,surfaceAt(eye[0]+(x-eye[0])*t,eye[2]+(z-eye[2])*t)+flightClearance);
     }
-    return [x, Math.max(y,minimum), z];
+    const nextY=Math.max(y,minimum);
+    const deckFloor=descentFloor&&vertical<0&&nextY<eye[1]?descentFloor(eye,[x,nextY,z]):-Infinity;
+    return [x, Math.max(nextY,deckFloor), z];
 }

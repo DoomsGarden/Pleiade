@@ -57,6 +57,8 @@ En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fi
 
 Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de visión** en **8°**. Arrastra hacia arriba o usa la flecha abajo con el lienzo enfocado para mirar verticalmente al suelo. Puedes girar ese encuadre y desplazarlo con dos dedos. **Volar por la escena** toma el mismo rumbo e inclinación.
 
+En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección superior al puente. Al volar y bajar con **Q** o **Bajar**, la cámara se detiene sobre el tablero central. El vano del puente romano sigue abierto al vuelo.
+
 ## Regenerar materiales y escenas
 
 Blender genera los mapas de color, opacidad, normales tangentes y rugosidad del atlas. El exportador C++ actualiza las mallas y las escenas de referencia del visor desde el renderer.

@@ -3,10 +3,10 @@ import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
-import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.031';
-import {createRiverBridge} from './river_bridge.js?v=0.000.00.030';
+import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.041';
+import {bridgeDescentFloor,createRiverBridge} from './river_bridge.js?v=0.000.00.041';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.040';
+const VERSION='0.000.00.041';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -455,12 +455,15 @@ function beginFlight(){
 function flightEdge(){
  return state.scene==='biomes'?43:state.scene==='shore'?45:15;
 }
+function shoreDescentFloor(from,to){
+ return state.scene==='shore'&&shoreBridge?bridgeDescentFloor(shoreBridge,from,to,flightClearance):-Infinity;
+}
 function advanceFlight(dt){
  if(!flight)return;
  const touch=[...flightButtons.values()];
  const held=command=>flightKeys.has(command)||touch.includes(command);
  const axis=(positive,negative)=>Number(held(positive))-Number(held(negative));
- flight.eye=fly(flight.eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt);
+ flight.eye=fly(flight.eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor);
  const text=Math.round(flight.eye[1])+' m';
  if($('flight-height').textContent!==text)$('flight-height').textContent=text;
 }

@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.041 — descenso sobre puentes
+
+- En Río y Cascada, el vuelo se detiene antes de atravesar desde arriba el tablero central de la pasarela de madera y del puente romano. Se puede seguir volando por debajo del arco.
+
+---
+
 # Versión de prueba 0.000.00.040 — nieve en la orilla
 
 - En lago, río y cascada, la nieve reaparece de forma gradual en tierra junto al borde del agua. El lecho sumergido conserva su aspecto.
