@@ -20,11 +20,14 @@ vec3 atmosphereFog(vec3 d){float h=max(d.y,0.0);return mix(mix(vec3(.006,.009,.0
 float shoreSnowExposure(vec3 position){
  if(uShoreWaterMode<0)return 1.0;
  bool lake=uShoreWaterMode==0;
- // These edges match the water mesh in dist/watershed.js.
- if(lake?shoreCoordinates(position.xz,true).x>3.5:abs(position.x-channelCenter(position.z))>channelWaterExtent(position.z,uShoreWaterMode))return 1.0;
+ // Fade snow suppression just outside the water mesh.
+ float bank=lake?shoreCoordinates(position.xz,true).x-3.5:
+  abs(position.x-channelCenter(position.z))-channelWaterExtent(position.z,uShoreWaterMode);
+ if(bank>=.70)return 1.0;
  // Snow buildup follows the wave envelope rather than appearing between crests.
  float crest=uWaveStrength*(lake?.091:.043);
- return smoothstep(crest,crest+.12,position.y-waterLevel(position.z,uShoreWaterMode));
+ float exposure=smoothstep(crest,crest+.12,position.y-waterLevel(position.z,uShoreWaterMode));
+ return mix(exposure,1.0,smoothstep(0.0,.70,bank));
 }
 float channelWetness(vec3 position){
  float pool=uShoreWaterMode==2?plungePool(position.z):0.0;

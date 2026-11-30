@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.040 — nieve en la orilla
+
+- En lago, río y cascada, la nieve reaparece de forma gradual en tierra junto al borde del agua. El lecho sumergido conserva su aspecto.
+
+---
+
 # Versión de prueba 0.000.00.039 — contacto con troncos en Orilla
 
 - Al caminar por la demo nativa de Orilla, los troncos detienen al personaje. Las formas de contacto siguen la geometría de la base del árbol.
