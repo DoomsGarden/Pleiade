@@ -19,7 +19,7 @@ export function bridgeDescentFloor(bridge,from,to,clearance){
 }
 
 export function bridgeAscentCeiling(bridge,from,to,clearance,surfaceAdjustedY=to[1]){
-    if(bridge.style!=='roman')return Infinity;
+    if(!bridge.arch)return Infinity;
     return -bridgeVerticalLimit(bridge,from,to,clearance,'bottom',-1,surfaceAdjustedY);
 }
 
@@ -83,7 +83,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
     if(mode==='lake')return null;
     if(mode!=='river'&&mode!=='falls')throw new RangeError('Tramo sin cauce');
     if(!Number.isFinite(floodRise)||floodRise<0)throw new RangeError('Cota de crecida inválida');
-    if(style!=='timber'&&style!=='roman')throw new RangeError('Estilo de puente desconocido');
+    if(!['timber','roman','gothic'].includes(style))throw new RangeError('Estilo de puente desconocido');
     const center=[channel(station),station];
     const slope=(channel(station+.05)-channel(station-.05))/.10;
     const normal=Math.hypot(1,slope);
@@ -94,7 +94,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         const [x,,z]=point(u,0,v);
         return watershed.height(x,z);
     };
-    if(style==='roman')return createRomanBridge(mode,center,axis,across,point,surface,floodRise);
+    if(style!=='timber')return createStoneBridge(mode,center,axis,across,point,surface,floodRise,style);
     const designWater=Math.max(...[-1,1].flatMap(side=>[-1,1].map(edge=>
         waterBase(mode,point(side*halfSpan,0,edge*supportWidth/2)[2])
     )))+crest+floodRise;
@@ -210,17 +210,19 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         clearance:underside-designWater,floodRise,supports,approaches};
 }
 
-function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
-    const radius=5.14;
+function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style){
+    const halfOpening=5.14;
+    const centerOffset=style==='gothic'?halfOpening*.36:0;
+    const radius=halfOpening+centerOffset;
     const ringThickness=.43;
-    const footEnd=radius+.92;
+    const footEnd=halfOpening+.92;
     const deckWidth=2.96;
     const sideWall=deckWidth/2;
     const designWater=Math.max(...[-footEnd,footEnd].flatMap(u=>[-sideWall,sideWall].map(v=>
         waterBase(mode,point(u,0,v)[2]))))+crest+floodRise;
     const supports=[-1,1].map(side=>{
-        const u=side*(radius+footEnd)/2;
-        const samples=Array.from({length:5},(_,i)=>side*(radius+(footEnd-radius)*i/4))
+        const u=side*(halfOpening+footEnd)/2;
+        const samples=Array.from({length:5},(_,i)=>side*(halfOpening+(footEnd-halfOpening)*i/4))
             .flatMap(along=>[-sideWall,-sideWall/2,0,sideWall/2,sideWall].map(v=>{
                 const [x,,z]=point(along,0,v);
                 return {height:surface(along,v),offset:Math.abs(x-channel(z))-channelWaterExtent(z,mode)};
@@ -232,7 +234,8 @@ function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
     if(supports.some(support=>support.waterOffset<=.14))return null;
 
     const springY=Math.max(designWater+.18,...supports.map(support=>support.high+.08));
-    const deckY=springY+radius+ringThickness+.38;
+    const archRise=centerOffset?Math.sqrt(radius*radius-centerOffset*centerOffset):radius;
+    const deckY=springY+archRise+ringThickness+.38;
     const deckAt=u=>deckY-.115*(Math.hypot(u,.58)-.58);
     const approaches=[];
     const ramps=[];
@@ -333,18 +336,28 @@ function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
         ]});
     }
 
+    function archPoint(angle,radialOffset,v){
+        const r=radius+radialOffset;
+        if(!centerOffset)return [-r*Math.cos(angle),springY+r*Math.sin(angle),v];
+        // The two circular arcs have opposite centres and meet at u=0.
+        const apexAngle=Math.PI/2;
+        const halfAngle=Math.min(angle,Math.PI-angle)*Math.acos(centerOffset/r)/apexAngle;
+        const u=angle===apexAngle?0:(angle<apexAngle?-1:1)*(r*Math.cos(halfAngle)-centerOffset);
+        return [u,springY+r*Math.sin(halfAngle),v];
+    }
+
     const barrel=[];
     const slices=40;
     for(let i=0;i<=slices;i++){
-        const angle=i*Math.PI/slices,u=-radius*Math.cos(angle);
-        barrel.push({u,bottom:springY+radius*Math.sin(angle),top:deckAt(u)});
+        const [u,bottom]=archPoint(i*Math.PI/slices,0,0);
+        barrel.push({u,bottom,top:deckAt(u)});
     }
     const body=[{u:-footEnd,bottom:springY,top:deckAt(-footEnd)},...barrel,
         {u:footEnd,bottom:springY,top:deckAt(footEnd)}];
     mesh(70,[.76,.73,.68],stone,(_,strip)=>{
         strip(body,-sideWall,sideWall);
         for(const support of supports){
-            const a=support.side<0?-footEnd:radius,b=support.side<0?-radius:footEnd;
+            const a=support.side<0?-footEnd:halfOpening,b=support.side<0?-halfOpening:footEnd;
             support.top=springY;
             support.center=point(support.u,(support.bottom+support.top)/2);
             strip([a,b].map(u=>({u,bottom:support.bottom,top:support.top})),-sideWall,sideWall);
@@ -354,13 +367,12 @@ function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
     // Small radial joints expose its darker backing across the two façades.
     mesh(71,[.88,.85,.79],31,(face)=>{
         const stones=19,angleStep=Math.PI/stones;
-        const ringPoint=(angle,r,v)=>[-r*Math.cos(angle),springY+r*Math.sin(angle),v];
         for(const side of [-1,1])for(let i=0;i<stones;i++){
             const start=i*angleStep+.003,end=(i+1)*angleStep-.003;
             const angles=[start,(start+end)/2,end];
             const v=side*(sideWall+.045),back=side*(sideWall-.012);
-            const inside=angles.map(angle=>ringPoint(angle,radius+.024,v));
-            const outside=angles.map(angle=>ringPoint(angle,radius+ringThickness,v));
+            const inside=angles.map(angle=>archPoint(angle,.024,v));
+            const outside=angles.map(angle=>archPoint(angle,ringThickness,v));
             for(let j=0;j<2;j++){
                 const front=[inside[j],inside[j+1],outside[j+1],outside[j]];
                 face(...(side>0?front:front.reverse()));
@@ -391,7 +403,7 @@ function createRomanBridge(mode,center,axis,across,point,surface,floodRise){
         strip(ramp.map(section=>({...section,top:section.top.slice(1)})),0,sideWall);
     }));
     const [left,right]=ramps;
-    return {objects,meshes,style:'roman',focus:point(0,springY+radius*.48),center,axis,span:radius*2,width:deckWidth,
+    return {objects,meshes,style,focus:point(0,springY+archRise*.48),center,axis,span:halfOpening*2,width:deckWidth,
         deckProfile:barrel,
         deckY,designWater,clearance:springY-designWater,floodRise,supports,approaches,arch:{radius,springY},
         footprint:{minU:left[0].u,maxU:right.at(-1).u,halfWidth:sideWall+.045}};

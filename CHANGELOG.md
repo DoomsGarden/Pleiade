@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.045 — puente gótico
+
+- En Río y Cascada se puede elegir un puente de piedra de arco apuntado. Sus accesos se ajustan al terreno y el cruce queda aguas arriba de la caída.
+- El vuelo respeta el tablero y el intradós gótico. El vano admite el paso a baja altura.
+
+---
+
 # Versión de prueba 0.000.00.044 — clima guardado con el mundo
 
 - El mundo activo y sus archivos JSON guardan la estación, el tipo de precipitación y la cobertura de nubes. Importar un mundo recupera esos valores, incluso si el tipo seleccionado es lluvia o nieve y la cobertura es cero.

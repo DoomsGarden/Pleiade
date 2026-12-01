@@ -4,9 +4,9 @@ import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,chann
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
-import {bridgeAscentCeiling,bridgeDescentFloor,createRiverBridge} from './river_bridge.js?v=0.000.00.042';
+import {bridgeAscentCeiling,bridgeDescentFloor,createRiverBridge} from './river_bridge.js?v=0.000.00.045';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.044';
+const VERSION='0.000.00.045';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -42,7 +42,7 @@ let climate=climateAt('summer','clear',0),leafStep=16,detached=null,lastDetached
 let windCasters=false,shadowWindStep=-1,shadowWind=0;
 const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja'};
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
-const bridgeStyles=['timber','roman'];
+const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
 let lightVP=math.mul(math.ortho(-32,32,-32,32,.1,180),math.look([-45,75,45],[0,0,0]));
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}

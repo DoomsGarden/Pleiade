@@ -315,20 +315,47 @@ for(const mode of ['river','falls']){
    assert(Math.abs(approach.grade)<.26,'approach remains gentle');
   }
   const roman=createRiverBridge(mode,bed,geometry.meshIds,{style:'roman'});
-  assert(roman,`an arch site is available for ${mode}, seed ${seed}`);
-  assert.deepEqual(roman.center,bridge.center);
-  assert.deepEqual(roman.axis,bridge.axis);
-  assert(roman.clearance>0&&roman.designWater>=bridge.designWater);
-  assert.equal(roman.span,2*roman.arch.radius);
-  for(const {outer:[x,y,z],grade} of roman.approaches){
-   assert(Math.abs(y-bed.height(x,z))<.07,'each stone approach meets the bank');
-   assert(grade<=.24,'each stone approach stays within the grade limit');
+  const gothic=createRiverBridge(mode,bed,geometry.meshIds,{style:'gothic'});
+  for(const stone of [roman,gothic]){
+   assert(stone,`an arch site is available for ${mode}, seed ${seed}`);
+   assert.deepEqual(stone.center,bridge.center);
+   assert.deepEqual(stone.axis,bridge.axis);
+   assert(stone.clearance>0&&stone.designWater>=bridge.designWater);
+   for(const support of stone.supports){
+    const [x,,z]=support.center;
+    assert(support.waterOffset>.14&&support.ground>stone.designWater,'the stone abutments sit on dry banks');
+    assert(support.bottom<bed.height(x,z)&&support.top>support.high,'each stone abutment joins the bed');
+   }
+   for(const {outer:[x,y,z],grade} of stone.approaches){
+    assert(Math.abs(y-bed.height(x,z))<.07,'each stone approach meets the bank');
+    assert(grade<=.24,'each stone approach stays within the grade limit');
+   }
+   assert(stone.meshes.length>0,'masonry includes a curved mesh');
+   for(const {id,vertices,indices} of stone.meshes){
+    assert(stone.objects.some(part=>part.mesh===id),'each generated mesh is instanced');
+    assert(vertices.length%8===0&&vertices.every(Number.isFinite));
+    assert(indices.length%3===0&&indices.every(i=>i<vertices.length/8));
+   }
   }
-  assert(roman.meshes.length>0,'masonry includes a curved mesh');
-  for(const {id,vertices,indices} of roman.meshes){
-   assert(roman.objects.some(part=>part.mesh===id),'each generated mesh is instanced');
-   assert(vertices.length%8===0&&vertices.every(Number.isFinite));
-   assert(indices.length%3===0&&indices.every(i=>i<vertices.length/8));
+  assert.equal(roman.span,2*roman.arch.radius);
+  assert.equal(gothic.span,roman.span);
+  assert.equal(gothic.width,roman.width);
+  assert.equal(gothic.arch.springY,roman.arch.springY);
+  const profile=gothic.deckProfile,peak=Math.floor(profile.length/2);
+  assert.equal(profile[peak].u,0,'the pointed arch meets at the centre');
+  assert(profile[peak].bottom>roman.deckProfile[peak].bottom+1,'the Gothic crown is visibly higher');
+  const offset=gothic.arch.radius-gothic.span/2;
+  for(const {u,bottom} of profile){
+   const radius=Math.hypot(Math.abs(u)+offset,bottom-gothic.arch.springY);
+   assert(Math.abs(radius-gothic.arch.radius)<1e-8,'each half traces its own circle');
+  }
+  for(const neighbour of [profile[peak-1],profile[peak+1]]){
+   const apex=profile[peak],u=neighbour.u/2;
+   const bottom=(apex.bottom+neighbour.bottom)/2,top=(apex.top+neighbour.top)/2;
+   const point=y=>[gothic.center[0]+gothic.axis[0]*u,y,gothic.center[1]+gothic.axis[1]*u];
+   const low=point(gothic.designWater+.8),high=point(top+2);
+   assert(Math.abs(bridgeAscentCeiling(gothic,low,high,flightClearance)-bottom+flightClearance)<1e-8);
+   assert(Math.abs(bridgeDescentFloor(gothic,high,low,flightClearance)-top-flightClearance)<1e-8);
   }
  }
  pleiade.setWaterMode(mode);
@@ -354,11 +381,20 @@ for(const mode of ['river','falls']){
    'the curved masonry goes through the scene draw path');
  }
  assert.equal(pleiade.report().shore.bridge,'roman');
+ selector.value='gothic';selector.onchange();
+ const gothic=createRiverBridge(mode,createWatershed(mode,pleiade.world.seed),geometry.meshIds,{style:'gothic'});
+ assert.equal(pleiade.report().shore.bridge,'gothic');
+ assert.deepEqual(pleiade.camera.target,gothic.focus);
+ const gothicSubmissions=drawAt(gothic.focus,10);
+ for(const mesh of gothic.meshes){
+  assert(gothic.objects.some(part=>part.mesh===mesh.id&&drawsPart(gothicSubmissions,part,mesh.indices.length)),
+   'changing style uploads and draws the pointed masonry');
+ }
  pleiade.useScene('building');
  assert.equal(el('bridge-controls').hidden,true);
  pleiade.setWaterMode(mode);
  assert.equal(el('bridge-controls').hidden,false);
- assert.equal(selector.value,'roman');
+ assert.equal(selector.value,'gothic');
  pleiade.setAtmosphere({altitude:6000,fov:8});
  selector.value='timber';selector.onchange();
  assert.equal(pleiade.report().shore.bridge,'timber');

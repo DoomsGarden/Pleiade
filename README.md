@@ -8,7 +8,7 @@ La APK y el instalador EXE x64 de Windows incluyen el visor WebGL y sus recursos
 
 La demo nativa de C++ se distribuyó en un paquete x64 con SDL2, materiales y los tres recorridos de prueba. [Paquete nativo .018](https://github.com/DoomsGarden/Pleiade/releases/tag/v0.000.00.018)
 
-- **Orilla** permite explorar una cuenca de 104 m de lado en modo lago, río o cascada. En **Ajustes → Mirar bajo el agua** se puede inspeccionar el fondo. En **Río** y **Cascada**, elige **Pasarela de madera** o **Puente romano** para ver el cruce aguas arriba, con apoyos adaptados a la semilla. **Ver cruce** vuelve a encuadrarlo.
+- **Orilla** permite explorar una cuenca de 104 m de lado en modo lago, río o cascada. En **Ajustes → Mirar bajo el agua** se puede inspeccionar el fondo. En **Río** y **Cascada**, elige **Pasarela de madera**, **Puente romano** o **Puente gótico** para ver el cruce aguas arriba, con apoyos adaptados a la semilla. **Ver cruce** vuelve a encuadrarlo.
 - **Edificación** permite alternar entre la cabaña, la casa de teja, el refugio de piedra y el pabellón abierto. **Biomas** abre cinco paisajes que se regeneran con la semilla del mundo.
 - En **Ajustes → Estación y clima** se puede seleccionar la estación, el tipo de precipitación y la cobertura de nubes. Elegir lluvia o nieve con el cielo despejado propone una cobertura del 70 %. La precipitación empieza sobre el 40 % de cobertura y gana intensidad hasta el 95 %. Puedes mantener el reloj celeste detenido mientras cambian las nubes. En **Materiales**, el mismo panel permite desprender una rama de prueba y restaurarla.
 - **Ajustes → Cielo y mundo → Exportar mundo** guarda la semilla, el reloj, los astros y el clima en un archivo JSON. **Importar mundo** recupera esos valores en otro equipo. El visor también restaura el clima al reabrir el mundo activo en el mismo navegador.
@@ -62,7 +62,7 @@ En la inspección elevada, separa o junta los dedos, usa la rueda o pulsa **+** 
 
 En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección superior al puente. Al volar y bajar con **Q** o **Bajar**, la cámara se detiene sobre el tablero central. El vano del puente romano sigue abierto al vuelo.
 
-Bajo el puente romano, **E** o **Subir** detiene el ascenso antes de tocar la cara interior del arco. Puedes avanzar por el vano a baja altura.
+Bajo el puente romano o gótico, **E** o **Subir** detiene el ascenso antes de tocar la cara interior del arco. Puedes avanzar por el vano a baja altura.
 
 ## Regenerar materiales y escenas
 
