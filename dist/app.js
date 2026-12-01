@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds} from './celestial.js?v=0.000.00.031';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds} from './celestial.js?v=0.000.00.044';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -6,7 +6,7 @@ import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
 import {bridgeAscentCeiling,bridgeDescentFloor,createRiverBridge} from './river_bridge.js?v=0.000.00.042';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.043';
+const VERSION='0.000.00.044';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -30,7 +30,7 @@ const math={
 let gl,programs={},meshes=new Map(),groups=[],materialTextures=[],targets=[],sceneFbo,shadowFbo,shadowTexture,visibilityTexture,shadowSize=1024,emptyVAO,sceneData,manifest,shadowDirty=true,frameRequest=0,lastFrame=0,lastTime=0,statTime=0,statFrames=0,capturePending=false,toastTimer;
 let world=generateWorld(),starTexture,skyFrame,skyRunning=false,skyView=false,flightAltitude=2,opticalFov=62,cloudAmount=0,turbidity=.3,lastSaved=0;
 let surfaceLightColor,surfaceAmbient;
-try{const saved=localStorage.getItem('pleiade-world-v1');if(saved)world=validateWorld(JSON.parse(saved));}catch{}
+try{const saved=localStorage.getItem('pleiade-world-v1');if(saved)restoreWorldSettings(JSON.parse(saved));}catch{}
 let cloudTexture,cloudFbo,cloudWidth=0,cloudKey='',cloudOrigin=[],cloudBuiltAt=0,cloudBuilds=0,cloudReuse=true;
 const flightKeys=new Set(), flightButtons=new Map(), pointers=new Map();
 const flightCommands=['forward','back','left','right','rise','sink'];
@@ -366,13 +366,11 @@ function setBuildingForm(form){
  if(!Object.hasOwn(buildingNames,form))return;
  state.buildingForm=form;$('building-form').value=form;useScene('building');
 }
-function setClimate(season,weather){
+function setClimate(season,weather,suggestClouds=true){
  if(!seasons.includes(season)||!weatherModes.includes(weather))return;
- if(weather!=='clear'&&state.weather!==weather&&cloudAmount<=.40){
-  cloudAmount=.70;
-  $('clouds').value=cloudAmount;
- }
+ if(suggestClouds&&weather!=='clear'&&state.weather!==weather&&cloudAmount<=.40)cloudAmount=.70;
  state.season=season;state.weather=weather;$('season').value=season;$('weather').value=weather;
+ $('clouds').value=cloudAmount;
 }
 function impact(point,impulse){
  if(state.scene!=='materials')return false;
@@ -563,7 +561,8 @@ function drawWeather(c,waterVisible){
  for(const [kind,count] of kinds){ui(p,'uWeatherKind',kind);gl.drawArrays(gl.POINTS,0,count);}
  gl.disable(gl.BLEND);
 }
-function saveWorld(){try{localStorage.setItem('pleiade-world-v1',JSON.stringify(world));}catch{toast('No se pudo guardar en este navegador. Exporta el mundo.');}}
+function worldJson(){return JSON.stringify({...world,climate:{season:state.season,weather:state.weather,cloudAmount}});}
+function saveWorld(){try{localStorage.setItem('pleiade-world-v1',worldJson());}catch{toast('No se pudo guardar en este navegador. Exporta el mundo.');}}
 function importWorldText(text){try{applyWorld(JSON.parse(text));toast('Mundo y reloj restaurados.');}catch(e){toast(e.message);}}
 function uploadStars(){if(starTexture)gl.deleteTexture(starTexture);starTexture=texture(512,256,gl.RGBA32F,gl.RGBA,gl.FLOAT,starAtlas(world),true);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);}
 function syncSkyUI(){$('world-seed').value=world.seed;$('sky-hour').value=(world.elapsedDays%1)*24;$('sky-clock').textContent='Día '+Math.floor(world.elapsedDays)+' · '+((world.elapsedDays%1)*24).toFixed(1)+' h';}
@@ -572,7 +571,15 @@ const radiusLabel=(id,degrees)=>{$(id+'-label').textContent=degrees.toFixed(2)+'
 function syncRadiusUI(){
  for(const [id,key] of radiusControls){$(id).value=world[key];radiusLabel(id,world[key]);}
 }
-function applyWorld(w){world=validateWorld(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncRadiusUI();saveWorld();}
+function restoreWorldSettings(w){
+ const {climate:settings,...sky}=validateWorld(w);
+ world=sky;
+ if(settings){
+  cloudAmount=settings.cloudAmount;
+  setClimate(settings.season,settings.weather,false);
+ }
+}
+function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncRadiusUI();saveWorld();}
 function skyUniforms(p,c,observer=c.eye){
  uf(p,'uSkyPixelAngle',2*Math.tan(opticalFov*Math.PI/360)/canvas.height);
  uf(p,'uWorldSeed',world.seed%65536);uf(p,'uCloudAmount',cloudAmount);
@@ -677,7 +684,7 @@ function setupUI(){
   endFlight();state.underwater=!state.underwater;skyView=false;
   $('dive').textContent=state.underwater?'Volver a la superficie':'Mirar bajo el agua';
  }};
- for(const id of ['season','weather'])$(id).onchange=()=>setClimate($('season').value,$('weather').value);
+ for(const id of ['season','weather'])$(id).onchange=()=>{setClimate($('season').value,$('weather').value);saveWorld();};
  $('impact').onclick=()=>{
   const branch=sceneData.shore.find(o=>o.section===5&&o.instance[12]>4&&o.instance[13]>2.0&&o.instance[14]>-8);
   if(branch){impact(branch.instance.slice(12,15),[1.35,.45,1.4]);}
@@ -699,13 +706,15 @@ function setupUI(){
  $('turbidity').oninput=()=>{turbidity=Number($('turbidity').value);};
  $('cloud-reuse').onchange=()=>{cloudReuse=$('cloud-reuse').checked;};
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};
+ $('clouds').onchange=saveWorld;
  $('flight-altitude').oninput=()=>{endFlight();flightAltitude=Number($('flight-altitude').value);skyView=true;$('altitude-label').textContent=flightAltitude+' m';};
  $('optical-fov').oninput=()=>setOpticalFov(Number($('optical-fov').value));
  $('look-sky').onclick=()=>{endFlight();skyView=!skyView;camera.pitch=.45;};
  $('sky-run').onchange=()=>{skyRunning=$('sky-run').checked;saveWorld();};
- $('sky-hour').oninput=()=>{world.elapsedDays=Math.floor(world.elapsedDays)+Number($('sky-hour').value)/24;cloudKey='';shadowDirty=true;syncSkyUI();saveWorld();};
- $('new-world').onclick=()=>{const seed=Number($('world-seed').value);if(!Number.isInteger(seed)||seed<0||seed>4294967295){toast('Usa una semilla entera entre 0 y 4294967295.');return;}saveWorld();applyWorld(generateWorld(seed));toast('Cielo generado. Exporta cada mundo que quieras conservar.');};
- $('export-world').onclick=()=>download(new Blob([JSON.stringify(world)],{type:'application/json'}),'Pleiade-mundo-'+world.seed+'.json');
+ $('sky-hour').oninput=()=>{world.elapsedDays=Math.floor(world.elapsedDays)+Number($('sky-hour').value)/24;cloudKey='';shadowDirty=true;syncSkyUI();};
+ $('sky-hour').onchange=saveWorld;
+ $('new-world').onclick=()=>{const seed=Number($('world-seed').value);if(!Number.isInteger(seed)||seed<0||seed>4294967295){toast('Usa una semilla entera entre 0 y 4294967295.');return;}applyWorld(generateWorld(seed));toast('Cielo generado. Exporta cada mundo que quieras conservar.');};
+ $('export-world').onclick=()=>download(new Blob([worldJson()],{type:'application/json'}),'Pleiade-mundo-'+world.seed+'.json');
  const worldPicker=$('import-world');
  if(window.PleiadeAndroid){worldPicker.onclick=e=>{e.preventDefault();window.PleiadeAndroid.openWorld();};}
  else{worldPicker.onchange=async()=>{const file=worldPicker.files[0];if(!file)return;try{if(file.size>1000000)throw Error('Archivo demasiado grande.');importWorldText(await file.text());}catch(e){toast(e.message);}finally{worldPicker.value='';}};}

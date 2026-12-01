@@ -1,3 +1,5 @@
+import {seasons,weatherModes} from './climate.js?v=0.000.00.031';
+
 // Fictional sky format v1. Independent of browser time and the terrestrial catalogue.
 export const TAU=Math.PI*2;
 export const angularRadiusBounds=Object.freeze({min:.05,max:2});
@@ -14,6 +16,14 @@ export function validateWorld(w){
  if(!Array.isArray(w.stars)||w.stars.length!==1800||w.stars.some(s=>!Array.isArray(s)||s.length!==4||s.some(x=>!Number.isFinite(x))||s[0]<0||s[0]>=TAU||Math.abs(s[1])>Math.PI/2||s[2]<0||s[2]>1||s[3]<0||s[3]>1))throw Error('Catálogo estelar inválido.');
  for(const key of Object.keys(defaultRadii)){
   if(Object.hasOwn(w,key)&&(!Number.isFinite(w[key])||w[key]<angularRadiusBounds.min||w[key]>angularRadiusBounds.max))throw Error('Radio aparente fuera del rango permitido.');
+ }
+ if(Object.hasOwn(w,'climate')){
+  const settings=w.climate;
+  if(!settings||typeof settings!=='object'||Array.isArray(settings)||
+     !['season','weather','cloudAmount'].every(key=>Object.hasOwn(settings,key))||
+     !seasons.includes(settings.season)||!weatherModes.includes(settings.weather)||
+     !Number.isFinite(settings.cloudAmount)||settings.cloudAmount<0||settings.cloudAmount>1)
+   throw Error('Clima del mundo inválido.');
  }
  return {...defaultRadii,...structuredClone(w)};
 }

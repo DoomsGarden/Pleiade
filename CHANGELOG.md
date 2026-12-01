@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.044 — clima guardado con el mundo
+
+- El mundo activo y sus archivos JSON guardan la estación, el tipo de precipitación y la cobertura de nubes. Importar un mundo recupera esos valores, incluso si el tipo seleccionado es lluvia o nieve y la cobertura es cero.
+- Los archivos de mundo anteriores se pueden seguir importando. Al abrir uno, el visor conserva el clima activo.
+
+---
+
 # Versión de prueba 0.000.00.043 — zoom en inspección elevada
 
 - En la inspección elevada, la pinza, la rueda y los botones + y − ajustan el campo de visión. El zoom conserva la altura y el rumbo. El control de **Campo de visión** refleja el ajuste.

@@ -43,6 +43,13 @@ const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{i
 const buttons=['shore','materials','building','biomes'].map(name=>{const b=el(name);b.dataset.scene=name;return b;});
 globalThis.document={hidden:false,getElementById:el,querySelectorAll:()=>buttons,addEventListener(){}};
 globalThis.window=globalThis;globalThis.innerWidth=1200;globalThis.innerHeight=800;globalThis.devicePixelRatio=2;globalThis.location={search:''};const windowEvents={};globalThis.addEventListener=(type,listener)=>{windowEvents[type]=listener;};let nextFrame;globalThis.requestAnimationFrame=callback=>{nextFrame=callback;return 1;};globalThis.cancelAnimationFrame=()=>{};
+const worldStorageKey='pleiade-world-v1';
+const savedClimate={season:'winter',weather:'snow',cloudAmount:0};
+let savedWorldJson=JSON.stringify({...generateWorld(),climate:savedClimate}),worldWrites=0;
+globalThis.localStorage={
+ getItem:key=>key===worldStorageKey?savedWorldJson:null,
+ setItem(key,value){assert.equal(key,worldStorageKey);savedWorldJson=value;worldWrites++;}
+};
 const androidFiles=[];
 const androidMock=process.env.PLEIADE_ANDROID_MOCK==='1';
 let openedWorld=false;
@@ -57,6 +64,55 @@ globalThis.fetch=async path=>{const b=await fs.readFile(new URL('../dist/'+path,
 await import('../dist/app.js');
 for(let i=0;i<100&&!globalThis.pleiade.state.ready;i++)await new Promise(r=>setTimeout(r,10));
 assert(pleiade.state.ready,JSON.stringify(pleiade.state.errors));
+{
+ const checkClimate=({season,weather,cloudAmount})=>{
+  assert.equal(pleiade.state.season,season);
+  assert.equal(pleiade.state.weather,weather);
+  assert.equal(el('season').value,season);
+  assert.equal(el('weather').value,weather);
+  assert.equal(Number(el('clouds').value),cloudAmount);
+  assert.equal(pleiade.report().celestial.cloudAmount,cloudAmount);
+  assert.equal(uniformWrites.get('uCloudAmount'),cloudAmount);
+ };
+ checkClimate(savedClimate);
+ assert.equal(pleiade.report().climate.precipitation,0);
+ assert.equal(worldWrites,0,'startup does not rewrite the stored world');
+ const original=pleiade.world;
+ const rain={season:'autumn',weather:'rain',cloudAmount:.371};
+ pleiade.importWorldText(JSON.stringify({...original,elapsedDays:.25,climate:rain}));
+ pleiade.render();
+ checkClimate(rain);
+ assert.deepEqual(JSON.parse(savedWorldJson).climate,rain);
+ const writesBeforeInvalid=worldWrites;
+ for(const invalid of [null,[],{...rain,season:'monsoon'},{...rain,weather:'fog'},
+                       {...rain,cloudAmount:'0'},{...rain,cloudAmount:1.1},{season:'auto',weather:'clear'}]){
+  pleiade.importWorldText(JSON.stringify({...original,elapsedDays:.75,climate:invalid}));
+  assert.equal(pleiade.world.elapsedDays,.25);
+  checkClimate(rain);
+ }
+ assert.equal(worldWrites,writesBeforeInvalid,'invalid climate does not update storage');
+ pleiade.importWorldText(JSON.stringify(original));
+ pleiade.render();
+ checkClimate(rain);
+ el('world-seed').value='2468';el('new-world').onclick();pleiade.render();
+ assert.equal(pleiade.world.seed,2468);
+ checkClimate(rain);
+ const writesBeforeInput=worldWrites;
+ el('clouds').value='.43';el('clouds').oninput();
+ el('clouds').value='.42';el('clouds').oninput();
+ el('sky-hour').value='9';el('sky-hour').oninput();
+ pleiade.render();
+ assert.equal(worldWrites,writesBeforeInput,'slider input and render do not write storage');
+ assert.equal(pleiade.report().celestial.cloudAmount,.42);
+ el('clouds').onchange();
+ assert.equal(worldWrites,writesBeforeInput+1);
+ assert.equal(JSON.parse(savedWorldJson).climate.cloudAmount,.42);
+ assert.equal(JSON.parse(savedWorldJson).elapsedDays,9/24);
+ el('season').value='auto';el('season').onchange();
+ assert.deepEqual(JSON.parse(savedWorldJson).climate,{season:'auto',weather:'rain',cloudAmount:.42});
+ pleiade.applyWorld({...original,climate:{season:'summer',weather:'clear',cloudAmount:0}});
+ console.log('PASS: climate snapshot restores from storage and JSON, preserves legacy worlds, and writes only at slider commit. Mock only.');
+}
 // The wave switch must never freeze either precipitation or river transport.
 pleiade.setWaterMode('river');pleiade.setClimate('winter','snow');
 el('animation').checked=false;el('animation').onchange();
@@ -82,7 +138,8 @@ if(androidMock){
  assert.equal(pleiade.state.quality,'eco');
  el('import-world').onclick({preventDefault(){}});assert(openedWorld);
  const initial=pleiade.world;
- pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25}));assert.equal(pleiade.world.elapsedDays,.25);
+ const initialClimate={season:pleiade.state.season,weather:pleiade.state.weather,cloudAmount:pleiade.report().celestial.cloudAmount};
+ pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25,climate:savedClimate}));assert.equal(pleiade.world.elapsedDays,.25);
  pleiade.importWorldText('invalid JSON');assert.equal(pleiade.world.elapsedDays,.25);
  el('star-radius').value='1.25';el('star-radius').oninput();el('star-radius').onchange();
  el('satellite-radius').value='1.8';el('satellite-radius').oninput();el('satellite-radius').onchange();
@@ -98,8 +155,9 @@ if(androidMock){
  assert.equal(exported.elapsedDays,.25);
  assert.equal(exported.starRadiusDegrees,1.25);
  assert.equal(exported.satelliteRadiusDegrees,1.8);
+ assert.deepEqual(exported.climate,savedClimate);
  assert.equal(snapshot.mime,'image/png');assert.equal(snapshot.bytes[0],137);
- pleiade.applyWorld(initial);
+ pleiade.applyWorld({...initial,climate:initialClimate});
  console.log('PASS: Android file bridge, valid and invalid world import, PNG, JSON and eco startup. Mock only.');
 }
 for(const quality of ['eco','balanced','detail']){pleiade.setQuality(quality);for(const scene of ['shore','materials','building']){pleiade.useScene(scene);pleiade.render();}}

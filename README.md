@@ -11,6 +11,7 @@ La demo nativa de C++ se distribuyó en un paquete x64 con SDL2, materiales y lo
 - **Orilla** permite explorar una cuenca de 104 m de lado en modo lago, río o cascada. En **Ajustes → Mirar bajo el agua** se puede inspeccionar el fondo. En **Río** y **Cascada**, elige **Pasarela de madera** o **Puente romano** para ver el cruce aguas arriba, con apoyos adaptados a la semilla. **Ver cruce** vuelve a encuadrarlo.
 - **Edificación** permite alternar entre la cabaña, la casa de teja, el refugio de piedra y el pabellón abierto. **Biomas** abre cinco paisajes que se regeneran con la semilla del mundo.
 - En **Ajustes → Estación y clima** se puede seleccionar la estación, el tipo de precipitación y la cobertura de nubes. Elegir lluvia o nieve con el cielo despejado propone una cobertura del 70 %. La precipitación empieza sobre el 40 % de cobertura y gana intensidad hasta el 95 %. Puedes mantener el reloj celeste detenido mientras cambian las nubes. En **Materiales**, el mismo panel permite desprender una rama de prueba y restaurarla.
+- **Ajustes → Cielo y mundo → Exportar mundo** guarda la semilla, el reloj, los astros y el clima en un archivo JSON. **Importar mundo** recupera esos valores en otro equipo. El visor también restaura el clima al reabrir el mundo activo en el mismo navegador.
 
 Las sombras suavizadas atenúan el borde de cobertura y estabilizan la corrección en superficies rasantes. En C++, la cámara estratégica concentra la resolución cerca del jugador y las muestras de contacto cubren dos distancias.
 
