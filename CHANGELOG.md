@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.043 — zoom en inspección elevada
+
+- En la inspección elevada, la pinza, la rueda y los botones + y − ajustan el campo de visión. El zoom conserva la altura y el rumbo. El control de **Campo de visión** refleja el ajuste.
+
+---
+
 # Versión de prueba 0.000.00.042 — altura bajo el arco romano
 
 - En Río y Cascada, al subir bajo el puente romano la cámara se detiene antes de atravesar la cara interior del arco. El vano admite el paso horizontal a baja altura.

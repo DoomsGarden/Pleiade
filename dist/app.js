@@ -6,7 +6,7 @@ import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
 import {bridgeAscentCeiling,bridgeDescentFloor,createRiverBridge} from './river_bridge.js?v=0.000.00.042';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.042';
+const VERSION='0.000.00.043';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -397,6 +397,21 @@ function resetCamera(){
  else if(state.waterMode==='river')camera={target:[-1.7,1.2,-5.2],yaw:.79,pitch:.29,distance:20};
  else camera={target:[1.4,.65,-5.0],yaw:.61,pitch:.28,distance:19};
 }
+function setOpticalFov(degrees){
+ opticalFov=Math.max(8,Math.min(75,degrees));
+ $('optical-fov').value=String(opticalFov);
+}
+function scaledFov(degrees,factor){
+ return factor===1?degrees:Math.atan(Math.tan(degrees*Math.PI/360)*factor)*360/Math.PI;
+}
+function zoomView(factor){
+ if(flight)return;
+ if(skyView&&!state.underwater){
+  setOpticalFov(scaledFov(opticalFov,factor));
+ }else{
+  camera.distance=Math.max(3,Math.min(48,camera.distance*factor));
+ }
+}
 function focusRiverBridge(){
  if(state.scene!=='shore'||!shoreBridge)return;
  endFlight();
@@ -407,10 +422,7 @@ function focusRiverBridge(){
  const aspect=canvas.width/canvas.height;
  const distance=Math.min(48,Math.max(23,18/aspect));
  const minimumFov=Math.ceil(360/Math.PI*Math.atan(.68*shoreBridge.span/(distance*Math.min(1,aspect))));
- if(opticalFov<minimumFov){
-  opticalFov=Math.min(75,minimumFov);
-  $('optical-fov').value=opticalFov;
- }
+ if(opticalFov<minimumFov)setOpticalFov(minimumFov);
  camera={target:[...shoreBridge.focus],yaw:2.73,pitch:.48,distance};
 }
 function clearFlightInputs(){flightKeys.clear();flightButtons.clear();}
@@ -688,7 +700,7 @@ function setupUI(){
  $('cloud-reuse').onchange=()=>{cloudReuse=$('cloud-reuse').checked;};
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};
  $('flight-altitude').oninput=()=>{endFlight();flightAltitude=Number($('flight-altitude').value);skyView=true;$('altitude-label').textContent=flightAltitude+' m';};
- $('optical-fov').oninput=()=>{opticalFov=Number($('optical-fov').value);};
+ $('optical-fov').oninput=()=>setOpticalFov(Number($('optical-fov').value));
  $('look-sky').onclick=()=>{endFlight();skyView=!skyView;camera.pitch=.45;};
  $('sky-run').onchange=()=>{skyRunning=$('sky-run').checked;saveWorld();};
  $('sky-hour').oninput=()=>{world.elapsedDays=Math.floor(world.elapsedDays)+Number($('sky-hour').value)/24;cloudKey='';shadowDirty=true;syncSkyUI();saveWorld();};
@@ -709,7 +721,9 @@ function setupUI(){
   if(shoreBridge)focusRiverBridge();
   else toast('Este diseño necesita un tramo de cauce con orillas más altas.');
  };
- $('reset').onclick=resetCamera;$('plus').onclick=()=>camera.distance=Math.max(3,camera.distance*.83);$('minus').onclick=()=>camera.distance=Math.min(48,camera.distance*1.2);$('height').onclick=()=>{camera.pitch=camera.pitch>.65?.28:.95;camera.distance=camera.pitch>.65?28:15;};
+ $('reset').onclick=resetCamera;
+ $('plus').onclick=()=>zoomView(.83);$('minus').onclick=()=>zoomView(1.2);
+ $('height').onclick=()=>{camera.pitch=camera.pitch>.65?.28:.95;camera.distance=camera.pitch>.65?28:15;};
  document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{if(state.ready)useScene(b.dataset.scene);});
  for(const name of ['materials','shadows','shadowSoft','water','ssr','contact','animation'])$(name).onchange=()=>{state[name]=$(name).checked;};
  $('waves').onchange=()=>{state.waveStrength=Number($('waves').value);};
@@ -749,16 +763,26 @@ function setupUI(){
    return;
   }
   if(flight)return;
-  camera.distance=Math.max(3,Math.min(48,camera.distance*(previous.d/Math.max(5,next.d))));
+  const inspection=skyView&&!state.underwater;
+  const span=Math.max(5,next.d);
+  if(inspection){
+   // Consecutive events for a two-finger pan can temporarily change the span.
+   const lens=previous.lens?.appliedFov===opticalFov?previous.lens:{fov:opticalFov,span:Math.max(5,previous.d)};
+   setOpticalFov(scaledFov(lens.fov,lens.span/span));
+   lens.appliedFov=opticalFov;
+   next.lens=lens;
+  }else{
+   zoomView(previous.d/span);
+  }
   const c=cameraFrame(),speed=camera.distance*.0015;
-  const panForward=skyView&&!state.underwater?[Math.sin(camera.yaw),0,Math.cos(camera.yaw)]:[c.forward[0],0,c.forward[2]];
+  const panForward=inspection?[Math.sin(camera.yaw),0,Math.cos(camera.yaw)]:[c.forward[0],0,c.forward[2]];
   camera.target=math.add(camera.target,math.add(math.scale(c.right,-dx*speed),math.scale(panForward,dy*speed)));
   const edge=state.scene==='biomes'?43:state.scene==='shore'?38:15;
   camera.target[0]=Math.max(-edge,Math.min(edge,camera.target[0]));camera.target[2]=Math.max(-edge,Math.min(edge,camera.target[2]));
   if(state.scene==='biomes')camera.target[1]=activeBiome.height(camera.target[0],camera.target[2])+1;
   else if(state.scene==='shore')camera.target[1]=Math.max(.5,watershed.height(camera.target[0],camera.target[2])+.70);
  };
- const release=e=>{pointers.delete(e.pointerId);gesture=snapshot();};canvas.onpointerup=release;canvas.onpointercancel=release;canvas.onlostpointercapture=release;window.addEventListener('blur',clearPointerState);canvas.addEventListener('wheel',e=>{e.preventDefault();if(flight)return;camera.distance=Math.max(3,Math.min(48,camera.distance*Math.exp(e.deltaY*.001)));},{passive:false});
+ const release=e=>{pointers.delete(e.pointerId);gesture=snapshot();};canvas.onpointerup=release;canvas.onpointercancel=release;canvas.onlostpointercapture=release;window.addEventListener('blur',clearPointerState);canvas.addEventListener('wheel',e=>{e.preventDefault();zoomView(Math.exp(e.deltaY*.001));},{passive:false});
  canvas.addEventListener('keydown',e=>{
   switch(e.key){
    case 'ArrowLeft':adjustLook(.1,0);break;
@@ -804,7 +828,7 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
  for(const name of ['ground','bark','rock']){let bytes=new Uint8Array(await fetchData('assets/'+name+'.rgba','buffer'));for(let i=0;i<2;i++){let t=texture(512,512,i===0?gl.SRGB8_ALPHA8:gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,bytes.subarray(i*512*512*4,(i+1)*512*512*4),true);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);materialTextures.push(t);}}
  gl.useProgram(programs.material.id);['uGroundColor','uGroundNormal','uBarkColor','uBarkNormal','uRockColor','uRockNormal'].forEach((name,i)=>ui(programs.material,name,5+i));ui(programs.material,'uVisibility',11);visibilityTexture=texture(1,1,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));bind(visibilityTexture,11);
  gl.useProgram(programs.composite.id);['uDirect','uAmbient','uDepth','uNormal'].forEach((n,i)=>ui(programs.composite,n,i));emptyVAO=gl.createVertexArray();sceneFbo=gl.createFramebuffer();shadowFbo=gl.createFramebuffer();waterFbo=gl.createFramebuffer();resizeShadow();resize();uploadStars();useScene('shore');state.ready=true;render();$('status').hidden=true;$('state').textContent='Local';statTime=performance.now();frameRequest=requestAnimationFrame(tick);
- window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){endFlight();cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));flightAltitude=Math.max(2,Math.min(ceiling,altitude));opticalFov=Math.max(8,Math.min(75,fov));skyView=true;},get camera(){return camera;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
+ window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){endFlight();cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));flightAltitude=Math.max(2,Math.min(ceiling,altitude));setOpticalFov(fov);skyView=true;},get camera(){return camera;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
  if(params.has('test'))import('./test.js').then(m=>m.run(window.pleiade)).catch(fail);
 }
 start().catch(fail);
