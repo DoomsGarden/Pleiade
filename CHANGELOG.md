@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.048 — periodo orbital del satélite
+
+- **Cielo y mundo** permite cambiar el periodo orbital del satélite entre 2 y 1.000 días del mundo. El satélite conserva su posición al confirmar el valor. El ajuste se guarda con el mundo.
+
+---
+
 # Versión de prueba 0.000.00.047 — encuadre de la pasarela de madera
 
 - **Ver cruce** encuadra el tablero, las barandillas y los dos accesos de la pasarela de madera en Río y Cascada, incluso si el campo de visión de partida es estrecho.

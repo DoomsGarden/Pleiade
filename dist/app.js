@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds} from './celestial.js?v=0.000.00.044';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,setMoonPeriod} from './celestial.js?v=0.000.00.048';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -6,7 +6,7 @@ import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.047';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.047';
+const VERSION='0.000.00.048';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -568,8 +568,9 @@ function uploadStars(){if(starTexture)gl.deleteTexture(starTexture);starTexture=
 function syncSkyUI(){$('world-seed').value=world.seed;$('sky-hour').value=(world.elapsedDays%1)*24;$('sky-clock').textContent='Día '+Math.floor(world.elapsedDays)+' · '+((world.elapsedDays%1)*24).toFixed(1)+' h';}
 const radiusControls=[['star-radius','starRadiusDegrees'],['satellite-radius','satelliteRadiusDegrees']];
 const radiusLabel=(id,degrees)=>{$(id+'-label').textContent=degrees.toFixed(2)+'°';};
-function syncRadiusUI(){
+function syncCelestialControls(){
  for(const [id,key] of radiusControls){$(id).value=world[key];radiusLabel(id,world[key]);}
+ $('moon-period').value=world.moonPeriod;
 }
 function restoreWorldSettings(w){
  const {climate:settings,...sky}=validateWorld(w);
@@ -579,7 +580,7 @@ function restoreWorldSettings(w){
   setClimate(settings.season,settings.weather,false);
  }
 }
-function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncRadiusUI();saveWorld();}
+function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncCelestialControls();saveWorld();}
 function skyUniforms(p,c,observer=c.eye){
  uf(p,'uSkyPixelAngle',2*Math.tan(opticalFov*Math.PI/360)/canvas.height);
  uf(p,'uWorldSeed',world.seed%65536);uf(p,'uCloudAmount',cloudAmount);
@@ -702,7 +703,17 @@ function setupUI(){
   };
   input.onchange=saveWorld;
  }
- syncRadiusUI();
+ const moonPeriod=$('moon-period');
+ moonPeriod.onchange=()=>{
+  try{
+   if(setMoonPeriod(world,Number(moonPeriod.value))){
+    cloudKey='';shadowDirty=true;
+    saveWorld();
+   }
+  }catch(error){toast(error.message);}
+  moonPeriod.value=world.moonPeriod;
+ };
+ syncCelestialControls();
  $('turbidity').oninput=()=>{turbidity=Number($('turbidity').value);};
  $('cloud-reuse').onchange=()=>{cloudReuse=$('cloud-reuse').checked;};
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};

@@ -113,6 +113,27 @@ assert(pleiade.state.ready,JSON.stringify(pleiade.state.errors));
  pleiade.applyWorld({...original,climate:{season:'summer',weather:'clear',cloudAmount:0}});
  console.log('PASS: climate snapshot restores from storage and JSON, preserves legacy worlds, and writes only at slider commit. Mock only.');
 }
+{
+ const original={...pleiade.world};
+ pleiade.render();
+ const control=el('moon-period'), before=uniformWrites.get('uMoonDirection'), writes=worldWrites;
+ assert.equal(Number(control.value),original.moonPeriod);
+ control.value='9.5';
+ control.onchange();pleiade.render();
+ assert.equal(worldWrites,writes+1);
+ assert.equal(JSON.parse(savedWorldJson).moonPeriod,9.5);
+ assert.strictEqual(pleiade.world.stars,original.stars);
+ const after=uniformWrites.get('uMoonDirection');
+ assert(Math.hypot(...before.map((value,i)=>value-after[i]))<1e-12);
+ for(const value of ['9.5','','1001']){
+  control.value=value;control.onchange();
+  assert.equal(Number(control.value),9.5);
+ }
+ assert.equal(worldWrites,writes+1,'invalid and repeated periods do not write the world');
+ pleiade.applyWorld(original);
+ assert.equal(Number(control.value),original.moonPeriod);
+ console.log('PASS: satellite period control preserves direction and saves only a valid change. Mock only.');
+}
 // The wave switch must never freeze either precipitation or river transport.
 pleiade.setWaterMode('river');pleiade.setClimate('winter','snow');
 el('animation').checked=false;el('animation').onchange();

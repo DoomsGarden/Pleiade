@@ -4,6 +4,7 @@ import {seasons,weatherModes} from './climate.js?v=0.000.00.031';
 export const TAU=Math.PI*2;
 export const angularRadiusBounds=Object.freeze({min:.05,max:2});
 const defaultRadii={starRadiusDegrees:.006*180/Math.PI,satelliteRadiusDegrees:.007*180/Math.PI};
+const minMoonPeriod=2,maxMoonPeriod=1000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function generateWorld(seed=12345){
  seed=Number(seed)>>>0;let s=seed;const rng=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return ((t^t>>>14)>>>0)/4294967296;};
@@ -12,7 +13,7 @@ export function generateWorld(seed=12345){
 }
 export function validateWorld(w){
  if(!w||w.format!=='pleiade-sky'||w.version!==1||!Number.isInteger(w.seed)||w.seed<0||w.seed>4294967295||typeof w.name!=='string'||w.name.length>80)throw Error('Formato de mundo no compatible.');
- for(const [k,a,b]of[['elapsedDays',0,1e7],['daySeconds',60,86400],['latitude',-1.4,1.4],['moonPeriod',2,1000],['moonPhase',0,TAU]])if(!Number.isFinite(w[k])||w[k]<a||w[k]>b)throw Error('Parámetro celeste inválido: '+k);
+ for(const [k,a,b]of[['elapsedDays',0,1e7],['daySeconds',60,86400],['latitude',-1.4,1.4],['moonPeriod',minMoonPeriod,maxMoonPeriod],['moonPhase',0,TAU]])if(!Number.isFinite(w[k])||w[k]<a||w[k]>b)throw Error('Parámetro celeste inválido: '+k);
  if(!Array.isArray(w.stars)||w.stars.length!==1800||w.stars.some(s=>!Array.isArray(s)||s.length!==4||s.some(x=>!Number.isFinite(x))||s[0]<0||s[0]>=TAU||Math.abs(s[1])>Math.PI/2||s[2]<0||s[2]>1||s[3]<0||s[3]>1))throw Error('Catálogo estelar inválido.');
  for(const key of Object.keys(defaultRadii)){
   if(Object.hasOwn(w,key)&&(!Number.isFinite(w[key])||w[key]<angularRadiusBounds.min||w[key]>angularRadiusBounds.max))throw Error('Radio aparente fuera del rango permitido.');
@@ -27,10 +28,22 @@ export function validateWorld(w){
  }
  return {...defaultRadii,...structuredClone(w)};
 }
+// Reduce the elapsed days before multiplying by TAU, including old worlds far from day zero.
+const moonAdvance=(days,period)=>(days%period)/period*TAU;
+export function setMoonPeriod(world,period){
+ if(!Number.isFinite(period)||period<minMoonPeriod||period>maxMoonPeriod)
+  throw new RangeError('El periodo del satélite debe estar entre 2 y 1000 días del mundo.');
+ if(period===world.moonPeriod)return false;
+ const orbit=world.moonPhase+moonAdvance(world.elapsedDays,world.moonPeriod);
+ const phase=(orbit-moonAdvance(world.elapsedDays,period))%TAU;
+ world.moonPhase=phase<0?(phase+TAU)%TAU:phase;
+ world.moonPeriod=period;
+ return true;
+}
 export function celestialFrame(w){
  const phase=(w.elapsedDays%1)*TAU,lat=w.latitude;
  const rotate=v=>{const c=Math.cos(phase),s=Math.sin(phase),x=c*v[0]-s*v[1],y=s*v[0]+c*v[1];return [x,y*Math.cos(lat)-v[2]*Math.sin(lat),y*Math.sin(lat)+v[2]*Math.cos(lat)];};
- const sun=rotate([0,-1,0]);const orbit=w.moonPhase+w.elapsedDays/w.moonPeriod*TAU;
+ const sun=rotate([0,-1,0]);const orbit=w.moonPhase+moonAdvance(w.elapsedDays,w.moonPeriod);
  const moon=rotate([Math.sin(orbit),-Math.cos(orbit)*Math.cos(.15),Math.cos(orbit)*Math.sin(.15)]);
  const daylight=clamp((sun[1]+.12)/.32,0,1),strength=Math.max(0,sun[1]);
  const moonPhase=(1-sun.reduce((s,x,i)=>s+x*moon[i],0))*.5,moonPower=.025*Math.max(0,moon[1])*moonPhase;
