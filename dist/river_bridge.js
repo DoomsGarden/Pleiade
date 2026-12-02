@@ -14,6 +14,93 @@ const minimumClearance=.26;
 const wood=27,stone=28;
 const plankTint=[.79,.73,.65],beamTint=[.65,.60,.55],stoneTint=[.80,.81,.78];
 
+export function bridgeOverview(bridge,aspect,opticalFov,surfaceAt){
+    const preferredYaw=2.73,preferredPitch=.48,orbitLimit=48;
+    const baseDistance=Math.min(orbitLimit,Math.max(23,18/aspect));
+    const legacyFov=Math.ceil(360/Math.PI*Math.atan(.68*bridge.span/(baseDistance*Math.min(1,aspect))));
+    const legacy={target:[...bridge.focus],yaw:preferredYaw,pitch:preferredPitch,distance:baseDistance,
+        fov:Math.min(75,Math.max(opticalFov,legacyFov))};
+    if(!bridge.meshes)return legacy;
+    const [cx,cy,cz]=bridge.focus;
+    const points=[];
+    for(const {id,vertices} of bridge.meshes){
+        const {instance:m}=bridge.objects.find(part=>part.mesh===id);
+        for(let i=0;i<vertices.length;i+=8){
+            const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+            points.push([m[0]*x+m[4]*y+m[8]*z+m[12]-cx,m[1]*x+m[5]*y+m[9]*z+m[13]-cy,
+                m[2]*x+m[6]*y+m[10]*z+m[14]-cz]);
+        }
+    }
+    const margin=.86; // leaves space at each screen edge
+    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    function fit(yaw,pitch,fov,minimumDistance=baseDistance){
+        const sy=Math.sin(yaw),cosY=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
+        const back=[sy*cp,sp,cosY*cp],right=[cosY,0,-sy],up=[-sy*sp,cp,-cosY*sp];
+        const vertical=margin*Math.tan(fov*Math.PI/360),horizontal=vertical*aspect;
+        const view=points.map(point=>[dot(point,right),dot(point,up),dot(point,back)]);
+        let left=-Infinity,rightEdge=Infinity,bottom=-Infinity,top=Infinity,nearest=-Infinity;
+        for(const [x,y,z] of view){
+            left=Math.max(left,x+horizontal*z);rightEdge=Math.min(rightEdge,x-horizontal*z);
+            bottom=Math.max(bottom,y+vertical*z);top=Math.min(top,y-vertical*z);
+            nearest=Math.max(nearest,z);
+        }
+        // Perspective bounds for the point of aim. At the chosen distance the
+        // lower and upper constraints must intersect on each camera axis.
+        const distance=Math.max(minimumDistance,nearest+1,(left-rightEdge)/(2*horizontal)+.05,
+            (bottom-top)/(2*vertical)+.05);
+        if(!Number.isFinite(distance))return null;
+        const shiftX=Math.max(left-horizontal*distance,Math.min(0,rightEdge+horizontal*distance));
+        const shiftY=Math.max(bottom-vertical*distance,Math.min(0,top+vertical*distance));
+        const aim=bridge.focus.map((value,i)=>value+right[i]*shiftX+up[i]*shiftY);
+        const onRay=along=>aim.map((value,i)=>value+back[i]*along);
+        const [eyeX,eyeY,eyeZ]=onRay(distance);
+        if(eyeY<surfaceAt(eyeX,eyeZ)+.46)return null;
+        // Sliding the pivot along the view ray keeps the image unchanged and
+        // avoids a jump to the terrain when a gesture starts panning.
+        const aboveGround=along=>{
+            const [x,y,z]=onRay(along);
+            return y>=Math.max(.5,surfaceAt(x,z)+.70);
+        };
+        let pivot=0;
+        if(!aboveGround(0)){
+            let lower=0,upper=distance-3;
+            if(!aboveGround(upper))return null;
+            for(let i=0;i<16;i++){
+                const middle=(lower+upper)/2;
+                if(aboveGround(middle))upper=middle;
+                else lower=middle;
+            }
+            pivot=upper;
+        }
+        let slope=0;
+        for(const [x,y,z] of view){
+            if(distance-z>=250)return null;
+            slope=Math.max(slope,Math.abs(x-shiftX)/aspect/(distance-z),Math.abs(y-shiftY)/(distance-z));
+        }
+        return {pose:{target:onRay(pivot),yaw,pitch,distance:distance-pivot,
+            fov:Math.min(75,Math.max(opticalFov,360/Math.PI*Math.atan(slope/margin)))},
+            withinFlight:Math.abs(eyeX)<=45&&Math.abs(eyeZ)<=45};
+    }
+    let alternative;
+    // Back away and lift the eye before looking along the span: an angle
+    // close to the bridge axis can hide the arch behind its nearer approach.
+    for(const [yaw,pitch] of [[preferredYaw,preferredPitch],[2.54,.73],[2.50,.84],[2.53,.94],
+        [2.57,1.03],[2.65,1.12],[2.73,1.21],[2.73,1.31],[2.21,1.25],[1.60,.76]]){
+        const wide=fit(yaw,pitch,75);
+        if(!wide)continue;
+        if(wide.withinFlight){
+            // Use a fixed reference lens so a second focus gives the same frame.
+            const normal=fit(yaw,pitch,62);
+            if(normal?.withinFlight&&normal.pose.distance<=orbitLimit)return normal.pose;
+            if(wide.pose.distance>=orbitLimit)return wide.pose;
+            const atLimit=fit(yaw,pitch,75,orbitLimit);
+            return atLimit?.withinFlight?atLimit.pose:wide.pose;
+        }
+        if(!alternative||wide.pose.distance<alternative.distance)alternative=wide.pose;
+    }
+    return alternative??legacy;
+}
+
 export function bridgeDescentFloor(bridge,from,to,clearance){
     return bridgeVerticalLimit(bridge,from,to,clearance,'top',1);
 }
