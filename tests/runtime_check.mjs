@@ -292,6 +292,34 @@ for(const seed of [0,17,182,800,1300,12345,99999]){
  }
 }
 el('dive').onclick();pleiade.render();assert.equal(uniformWrites.get('uUnderwater'),true);
+const bridgeBox=await fs.readFile(new URL(`../dist/assets/mesh-${geometry.meshIds.box}.vbo`,import.meta.url));
+const bridgeBoxVertices=Float32Array.from({length:bridgeBox.length/4},(_,i)=>bridgeBox.readFloatLE(i*4));
+const bridgeBoxStride=geometry.vertexStride/4;
+for(let axis=0;axis<3;axis++){
+ const positions=bridgeBoxVertices.filter((_,i)=>i%bridgeBoxStride===axis);
+ assert.equal(Math.min(...positions),-.5,'the exported box fits its lower framing bound');
+ assert.equal(Math.max(...positions),.5,'the exported box fits its upper framing bound');
+}
+function checkCrossingFit(bridge,bed,aspect){
+ const {target,yaw,pitch,distance,fov}=bridgeOverview(bridge,aspect,8,bed.height);
+ const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
+ const eye=[target[0]+distance*sy*cp,target[1]+distance*sp,target[2]+distance*cy*cp];
+ assert(eye[1]>=bed.height(eye[0],eye[2])+.46&&Math.max(Math.abs(eye[0]),Math.abs(eye[2]))<=45);
+ const slope=Math.tan(fov*Math.PI/360),stride=bridge.meshes?8:bridgeBoxStride;
+ for(const {mesh,instance:m} of bridge.objects){
+  const vertices=bridge.meshes?bridge.meshes.find(part=>part.id===mesh).vertices:bridgeBoxVertices;
+  for(let i=0;i<vertices.length;i+=stride){
+   const a=vertices[i],b=vertices[i+1],c=vertices[i+2];
+   const x=m[12]+m[0]*a+m[4]*b+m[8]*c-eye[0];
+   const y=m[13]+m[1]*a+m[5]*b+m[9]*c-eye[1];
+   const z=m[14]+m[2]*a+m[6]*b+m[10]*c-eye[2];
+   const depth=-(x*sy*cp+y*sp+z*cy*cp);
+   assert(depth>.1&&depth<250,'each vertex lies between the clipping planes');
+   assert(Math.abs(x*cy-z*sy)<=.861*depth*slope*aspect,'the full crossing fits horizontally with margin');
+   assert(Math.abs(-x*sy*sp+y*cp-z*cy*sp)<=.861*depth*slope,'the full crossing fits vertically with margin');
+  }
+ }
+}
 // The timber prototype sits upstream of the waterfall, with one dry approach on either side.
 for(const mode of ['river','falls']){
  for(const seed of [0,7,182,12345,99999,4294967295]){
@@ -314,6 +342,7 @@ for(const mode of ['river','falls']){
    assert(Math.abs(y-bed.height(x,z))<.07,'each approach meets the procedurally generated bank');
    assert(Math.abs(approach.grade)<.26,'approach remains gentle');
   }
+  for(const aspect of [.25,390/844,16/9])checkCrossingFit(bridge,bed,aspect);
   const roman=createRiverBridge(mode,bed,geometry.meshIds,{style:'roman'});
   const gothic=createRiverBridge(mode,bed,geometry.meshIds,{style:'gothic'});
   for(const stone of [roman,gothic]){
@@ -336,25 +365,7 @@ for(const mode of ['river','falls']){
     assert(vertices.length%8===0&&vertices.every(Number.isFinite));
     assert(indices.length%3===0&&indices.every(i=>i<vertices.length/8));
    }
-   for(const aspect of [390/844,16/9]){
-    const {target,yaw,pitch,distance,fov}=bridgeOverview(stone,aspect,8,bed.height);
-    const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
-    const eye=[target[0]+distance*sy*cp,target[1]+distance*sp,target[2]+distance*cy*cp];
-    assert(eye[1]>=bed.height(eye[0],eye[2])+.46&&Math.max(Math.abs(eye[0]),Math.abs(eye[2]))<=45);
-    const slope=Math.tan(fov*Math.PI/360);
-    for(const {id,vertices} of stone.meshes){
-     const m=stone.objects.find(part=>part.mesh===id).instance;
-     for(let i=0;i<vertices.length;i+=8){
-      const x=m[12]+m[0]*vertices[i]+m[8]*vertices[i+2]-eye[0];
-      const y=m[13]+m[5]*vertices[i+1]-eye[1];
-      const z=m[14]+m[2]*vertices[i]+m[10]*vertices[i+2]-eye[2];
-      const depth=-(x*sy*cp+y*sp+z*cy*cp);
-      assert(depth>.1&&depth<250,'each stone vertex lies between the clipping planes');
-      assert(Math.abs(x*cy-z*sy)<=.861*depth*slope*aspect,'the full crossing fits horizontally with margin');
-      assert(Math.abs(-x*sy*sp+y*cp-z*cy*sp)<=.861*depth*slope,'the full crossing fits vertically with margin');
-     }
-    }
-   }
+   for(const aspect of [390/844,16/9])checkCrossingFit(stone,bed,aspect);
   }
   assert.equal(roman.span,2*roman.arch.radius);
   assert.equal(gothic.span,roman.span);
@@ -380,10 +391,19 @@ for(const mode of ['river','falls']){
  pleiade.setWaterMode(mode);
  assert.equal(el('bridge-controls').hidden,false);
  assert.equal(el('bridge-view').hidden,false);
- const bridge=createRiverBridge(mode,createWatershed(mode,pleiade.world.seed),geometry.meshIds);
+ const bed=createWatershed(mode,pleiade.world.seed);
+ const bridge=createRiverBridge(mode,bed,geometry.meshIds);
+ const {width,height}=pleiade.report().render;
+ const checkOverview=(crossing,initialFov)=>{
+  const {fov,...pose}=bridgeOverview(crossing,width/height,initialFov,bed.height);
+  if(pose.distance>48)pose.maxDistance=pose.distance;
+  assert.deepEqual(pleiade.camera,pose);
+  assert.equal(pleiade.report().celestial.opticalFov,fov);
+ };
+ const initialFov=pleiade.report().celestial.opticalFov;
  el('dive').onclick();assert(pleiade.state.underwater);
  el('bridge-view').onclick();
- assert.deepEqual(pleiade.camera.target,bridge.focus);
+ checkOverview(bridge,initialFov);
  assert(!pleiade.state.underwater);
  const submitted=drawAt(bridge.focus,10);
  for(const material of [27,28]){
@@ -391,24 +411,19 @@ for(const mode of ['river','falls']){
    'both bridge materials go through the scene draw path');
  }
  const selector=el('bridge-style');
- const bed=createWatershed(mode,pleiade.world.seed);
- const {width,height}=pleiade.report().render;
  for(const style of ['roman','gothic']){
   pleiade.setAtmosphere({altitude:6000,fov:8});
   selector.value=style;selector.onchange();
   const stone=createRiverBridge(mode,bed,geometry.meshIds,{style});
-  const {fov,...pose}=bridgeOverview(stone,width/height,8,bed.height);
-  if(pose.distance>48)pose.maxDistance=pose.distance;
   assert.equal(pleiade.report().shore.bridge,style);
-  assert.deepEqual(pleiade.camera,pose,'selecting a stone bridge applies its fitted camera');
-  assert.equal(pleiade.report().celestial.opticalFov,fov);
+  checkOverview(stone,8);
   const stoneSubmissions=drawAt(stone.focus,10);
   for(const mesh of stone.meshes){
    assert(stone.objects.some(part=>part.mesh===mesh.id&&drawsPart(stoneSubmissions,part,mesh.indices.length)),
     'changing style uploads and draws each masonry mesh');
   }
   el('bridge-view').onclick();
-  assert.deepEqual(pleiade.camera,pose,'the crossing control restores the fitted camera');
+  checkOverview(stone,8);
  }
  pleiade.useScene('building');
  assert.equal(el('bridge-controls').hidden,true);
@@ -418,8 +433,10 @@ for(const mode of ['river','falls']){
  pleiade.setAtmosphere({altitude:6000,fov:8});
  selector.value='timber';selector.onchange();
  assert.equal(pleiade.report().shore.bridge,'timber');
- assert.deepEqual(pleiade.camera.target,bridge.focus);
+ checkOverview(bridge,8);
  assert(pleiade.report().celestial.opticalFov>8,'focusing the bridge widens a narrow inspection lens');
+ el('bridge-view').onclick();
+ checkOverview(bridge,8);
  pleiade.setAtmosphere();
 }
 pleiade.setWaterMode('lake');

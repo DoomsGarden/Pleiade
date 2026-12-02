@@ -20,24 +20,48 @@ export function bridgeOverview(bridge,aspect,opticalFov,surfaceAt){
     const legacyFov=Math.ceil(360/Math.PI*Math.atan(.68*bridge.span/(baseDistance*Math.min(1,aspect))));
     const legacy={target:[...bridge.focus],yaw:preferredYaw,pitch:preferredPitch,distance:baseDistance,
         fov:Math.min(75,Math.max(opticalFov,legacyFov))};
-    if(!bridge.meshes)return legacy;
     const [cx,cy,cz]=bridge.focus;
     const points=[];
-    for(const {id,vertices} of bridge.meshes){
-        const {instance:m}=bridge.objects.find(part=>part.mesh===id);
-        for(let i=0;i<vertices.length;i+=8){
-            const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
-            points.push([m[0]*x+m[4]*y+m[8]*z+m[12]-cx,m[1]*x+m[5]*y+m[9]*z+m[13]-cy,
-                m[2]*x+m[6]*y+m[10]*z+m[14]-cz]);
+    function addPoint(m,x,y,z){
+        points.push([m[0]*x+m[4]*y+m[8]*z+m[12]-cx,m[1]*x+m[5]*y+m[9]*z+m[13]-cy,
+            m[2]*x+m[6]*y+m[10]*z+m[14]-cz]);
+    }
+    if(bridge.meshes){
+        for(const {id,vertices} of bridge.meshes){
+            const {instance}=bridge.objects.find(part=>part.mesh===id);
+            for(let i=0;i<vertices.length;i+=8)addPoint(instance,vertices[i],vertices[i+1],vertices[i+2]);
+        }
+    }else{
+        // The timber structure uses bevelled boxes contained within these bounds.
+        const edges=[-.5,.5];
+        for(const {instance} of bridge.objects){
+            for(const x of edges)for(const y of edges)for(const z of edges)addPoint(instance,x,y,z);
         }
     }
     const margin=.86; // leaves space at each screen edge
     const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-    function fit(yaw,pitch,fov,minimumDistance=baseDistance){
+    function cameraSpace(yaw,pitch){
         const sy=Math.sin(yaw),cosY=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
         const back=[sy*cp,sp,cosY*cp],right=[cosY,0,-sy],up=[-sy*sp,cp,-cosY*sp];
+        return {back,right,up,view:points.map(point=>[dot(point,right),dot(point,up),dot(point,back)])};
+    }
+    function requiredFov(view,distance,shiftX=0,shiftY=0){
+        let slope=0;
+        for(const [x,y,z] of view){
+            const depth=distance-z;
+            if(depth<=.1||depth>=250)return Infinity;
+            slope=Math.max(slope,Math.abs(x-shiftX)/aspect/depth,Math.abs(y-shiftY)/depth);
+        }
+        return 360/Math.PI*Math.atan(slope/margin);
+    }
+    if(!bridge.meshes){
+        const {view}=cameraSpace(preferredYaw,preferredPitch);
+        const timberFov=requiredFov(view,baseDistance);
+        if(timberFov<=75)return {...legacy,fov:Math.max(legacy.fov,timberFov)};
+    }
+    function fit(yaw,pitch,fov,minimumDistance=baseDistance){
+        const {back,right,up,view}=cameraSpace(yaw,pitch);
         const vertical=margin*Math.tan(fov*Math.PI/360),horizontal=vertical*aspect;
-        const view=points.map(point=>[dot(point,right),dot(point,up),dot(point,back)]);
         let left=-Infinity,rightEdge=Infinity,bottom=-Infinity,top=Infinity,nearest=-Infinity;
         for(const [x,y,z] of view){
             left=Math.max(left,x+horizontal*z);rightEdge=Math.min(rightEdge,x-horizontal*z);
@@ -72,13 +96,10 @@ export function bridgeOverview(bridge,aspect,opticalFov,surfaceAt){
             }
             pivot=upper;
         }
-        let slope=0;
-        for(const [x,y,z] of view){
-            if(distance-z>=250)return null;
-            slope=Math.max(slope,Math.abs(x-shiftX)/aspect/(distance-z),Math.abs(y-shiftY)/(distance-z));
-        }
+        const fittedFov=requiredFov(view,distance,shiftX,shiftY);
+        if(!Number.isFinite(fittedFov))return null;
         return {pose:{target:onRay(pivot),yaw,pitch,distance:distance-pivot,
-            fov:Math.min(75,Math.max(opticalFov,360/Math.PI*Math.atan(slope/margin)))},
+            fov:Math.min(75,Math.max(opticalFov,fittedFov))},
             withinFlight:Math.abs(eyeX)<=45&&Math.abs(eyeZ)<=45};
     }
     let alternative;

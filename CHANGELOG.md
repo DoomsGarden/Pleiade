@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.047 — encuadre de la pasarela de madera
+
+- **Ver cruce** encuadra el tablero, las barandillas y los dos accesos de la pasarela de madera en Río y Cascada, incluso si el campo de visión de partida es estrecho.
+
+---
+
 # Versión de prueba 0.000.00.046 — encuadre de los puentes de piedra
 
 - **Ver cruce** encuadra el arco y ambos accesos en Río y Cascada. La cámara ajusta el ángulo y el campo de visión al tamaño de la pantalla. El mismo encuadre se aplica al elegir el puente romano o el gótico.
