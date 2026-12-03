@@ -46,6 +46,7 @@ class Renderer {
     Renderer(const Renderer &) = delete;
     Renderer &operator=(const Renderer &) = delete;
     void resize(int w, int h);
+    void invalidateShadow() { shadowValid = false; }
     RenderStats render(const Scene &, const Camera &, bool culling, bool shadows, float exposure,
                        bool lod = true, bool aa = false, bool regionCulling = true,
                        bool traceRender = false, bool terrainLOD = false, bool natural = false,

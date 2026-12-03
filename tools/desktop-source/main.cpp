@@ -616,6 +616,7 @@ int run(int argc, char **argv) {
                 walkSolids.push_back(trunkWalkSolid(object));
         }
     }
+    const size_t staticObjectCount = scene.objects.size();
     std::unique_ptr<ProceduralWorld> world;
     if (o.world)
         world = std::make_unique<ProceduralWorld>(uint32_t(o.seed), o.worldRadius, o.reference);
@@ -666,6 +667,8 @@ int run(int argc, char **argv) {
         if (!player.spawn(camera.pos, walkGround, walkSolids))
             throw std::runtime_error("The player spawn is outside the walkable surface");
         camera.pos = player.eye();
+        if (camera.strategy)
+            camera.target = player.position();
     }
     std::optional<CinematicTrack> cinematic;
     if (o.cinematic)
@@ -800,6 +803,8 @@ int run(int argc, char **argv) {
                             camera.distance = 22;
                         }
                         camera.strategy = !camera.strategy;
+                        if (o.walkDemo)
+                            renderer.invalidateShadow();
                         scoutGroup.selected.fill(false);
                         orderStatus = nullptr;
                         jumpQueued = false;
@@ -1003,6 +1008,12 @@ int run(int argc, char **argv) {
                 fogUpdateMs = milliseconds(fogStart, Clock::now());
                 renderer.setVisibility(visibility.get(), o.fowCulling);
             }
+        }
+        if (o.walkDemo) {
+            if (!o.world)
+                scene.objects.resize(staticObjectCount);
+            if (camera.strategy)
+                appendActor(scene, player.position(), {std::sin(camera.yaw), 0, std::cos(camera.yaw)}, fieldActor);
         }
         auto updateEnd = Clock::now();
         for (auto [id, ms] : renderer.collectGPU()) {

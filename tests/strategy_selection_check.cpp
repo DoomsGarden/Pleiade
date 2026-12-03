@@ -9,6 +9,49 @@
 
 using namespace pl;
 
+static void checkSharedActor() {
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    buildActorPartMesh(vertices, indices);
+    assert(!vertices.empty() && indices.size() == 360);
+    for (size_t i = 0; i < indices.size(); i += 3) {
+        const auto &a = vertices.at(indices[i]), &b = vertices.at(indices[i + 1]),
+                    &c = vertices.at(indices[i + 2]);
+        assert(dot(cross(b.p - a.p, c.p - a.p), a.n + b.n + c.n) > 0);
+    }
+
+    Scene trail(0, false), strategy(0, false), walking(0, false);
+    const V3 feet{7, 2, 5};
+    appendActor(trail, feet, {0, 0, 1}, fieldActor);
+    appendActor(walking, feet, {0, 0, 1}, fieldActor, pi / 2, true);
+    Scout scout;
+    scout.position = feet;
+    scout.heading = {1, 0, 0};
+    scout.append(strategy, 8);
+    assert(trail.objects.size() == strategy.objects.size() && trail.objects.size() == walking.objects.size());
+    const auto body = objectRegion(trail.objects, 0, trail.objects.size());
+    assert(std::abs(body.center.y - body.half.y - feet.y) < .01f);
+    assert(std::abs(body.center.y + body.half.y - feet.y - 1.82f) < .02f);
+
+    bool strideVisible = false, skinPreserved = false, roleColourVisible = false;
+    for (size_t i = 0; i < trail.objects.size(); ++i) {
+        const auto &a = trail.objects[i], &b = strategy.objects[i];
+        assert(a.mesh == b.mesh && a.gpu.surface.x == b.gpu.surface.x);
+        const V3 local = a.center - feet;
+        const V3 turned{local.z, local.y, -local.x};
+        assert(length(b.center - feet - turned) < 1e-5f);
+        strideVisible |= a.gpu.model.v != walking.objects[i].gpu.model.v;
+        const auto &c = a.gpu.color;
+        const auto &d = b.gpu.color;
+        if (c.x == fieldActor.skin.x && c.y == fieldActor.skin.y && c.z == fieldActor.skin.z) {
+            assert(c.x == d.x && c.y == d.y && c.z == d.z);
+            skinPreserved = true;
+        }
+        roleColourVisible |= c.x != d.x || c.y != d.y || c.z != d.z;
+    }
+    assert(strideVisible && skinPreserved && roleColourVisible);
+}
+
 static void checkPicking() {
     Camera camera;
     camera.strategy = true;
@@ -268,11 +311,12 @@ static void checkResidentTerrain() {
 }
 
 int main() {
+    checkSharedActor();
     checkPicking();
     checkScoutOrder();
     checkGroupOrders();
     checkHaltOrder();
     checkGroupVisibility();
     checkResidentTerrain();
-    std::cout << "PASS: strategy picking, separate formation, halt orders, shared visibility and resident terrain\n";
+    std::cout << "PASS: shared actor, strategy picking, separate formation, halt orders, shared visibility and resident terrain\n";
 }

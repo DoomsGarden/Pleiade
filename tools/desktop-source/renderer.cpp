@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "actor.hpp"
 #include "building_geometry.hpp"
 #include "canopy_layers.hpp"
 #include "material_assets.hpp"
@@ -234,6 +235,10 @@ Renderer::Renderer(int w, int h, int shadowResolution, bool gpuTiming, const std
             indices.insert(indices.end(), {a, a + 1, b, a + 1, b + 1, b});
         }
     meshes[1] = makeMesh(vertices, indices);
+    vertices.clear();
+    indices.clear();
+    buildActorPartMesh(vertices, indices);
+    meshes[static_cast<int>(MeshType::ActorRounded)] = makeMesh(vertices, indices);
     // Two shared foliage meshes; the far tier has one quarter of the triangles.
     for (int tier = 0; tier < 2; ++tier) {
         vertices.clear();

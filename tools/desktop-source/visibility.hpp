@@ -290,28 +290,8 @@ struct Scout {
         position.y = terrainHeight(position.x, position.z);
     }
     void append(Scene &s, double time) const {
-        if (!autoPatrol && step >= path.size() && !destination)
-            time = 0;
-        size_t begin = s.objects.size();
-        appendActors(s, time, 1);
-        V3 old{4, terrainHeight(4, 3 + std::sin(float(time * .45)) * 2.5f),
-               3 + std::sin(float(time * .45)) * 2.5f};
-        M4 rotation = M4::identity();
-        float cs = heading.z, sn = heading.x;
-        rotation.at(0, 0) = cs;
-        rotation.at(0, 2) = sn;
-        rotation.at(2, 0) = -sn;
-        rotation.at(2, 2) = cs;
-        M4 root = transform(position, {1, 1, 1}) * rotation * transform(old * -1.f, {1, 1, 1});
-        for (size_t i = begin; i < s.objects.size(); ++i) {
-            auto &o = s.objects[i];
-            auto c = root * V4{o.center.x, o.center.y, o.center.z, 1};
-            o.center = {c.x, c.y, c.z};
-            o.half = {std::abs(cs) * o.half.x + std::abs(sn) * o.half.z, o.half.y,
-                      std::abs(sn) * o.half.x + std::abs(cs) * o.half.z};
-            o.gpu.model = root * o.gpu.model;
-            o.gpu.color = {.08f, .55f, .95f, 1};
-        }
+        const bool walking = step < path.size() || destination.has_value();
+        appendActor(s, position, heading, scoutActor, float(time * 4), walking);
     }
 };
 } // namespace pl

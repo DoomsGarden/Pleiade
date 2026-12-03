@@ -52,6 +52,7 @@ enum class MeshType {
     PalmFrondMid,
     FernFrondMid,
     HipRoof,
+    ActorRounded,
     Count
 };
 constexpr int meshCount = static_cast<int>(MeshType::Count);
