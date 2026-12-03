@@ -28,3 +28,19 @@
  .flight-pad,.flight-vertical{bottom:135px}
 }
 @media(max-height:500px){.flight-pad,.flight-vertical{bottom:95px}}
+
+#hall-controls {
+  width: min(295px, calc(100vw - 40px));
+  max-height: min(51vh, 410px);
+  overflow: auto;
+  padding: .56rem .75rem;
+  color: #eef4e8;
+  background: #14281ff2;
+  border: 1px solid #87988865;
+  border-radius: .7rem;
+}
+#hall-controls[hidden] { display: none; }
+#hall-controls summary { cursor: pointer; }
+#hall-controls .select-label { display: grid; margin: .55rem 0; gap: .25rem; }
+#hall-controls .actions { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
+#hall-controls .toggle { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem; }

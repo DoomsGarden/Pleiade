@@ -381,6 +381,36 @@ PBRSurface bridgeVoussoir(vec3 n,bool gothic){
  stone.rough=clamp(stone.rough+(gothic?.035:-.035),.58,.95);
  return stone;
 }
+uniform int uHallLightCount;
+uniform vec4 uHallLights[8];  // World-space XYZ and radius, in metres.
+uniform vec3 uHallLightColors[8];  // Linear RGB times illuminance at one metre.
+
+vec3 hallLighting(vec3 position,vec3 n,vec3 eyeDir,vec3 base,vec3 f0,float nv,float a2,float k,float metal){
+ vec3 lighting=vec3(0.0);
+ for(int i=0;i<8;i++){
+  if(i>=uHallLightCount)break;
+  vec4 light=uHallLights[i];
+  vec3 delta=light.xyz-position;
+  float radius2=light.w*light.w,d2=dot(delta,delta);
+  if(d2>=radius2)continue;
+  vec3 l=delta*inversesqrt(max(d2,1e-8));
+  float nl=dot(n,l);
+  if(nl<=0.0)continue;
+  vec3 halfVector=eyeDir+l;
+  vec3 h=halfVector*inversesqrt(max(dot(halfVector,halfVector),1e-8));
+  float nh=max(dot(n,h),0.0),vh=max(dot(eyeDir,h),0.0);
+  vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
+  float den=nh*nh*(a2-1.0)+1.0;
+  float D=a2/max(PI*den*den,.00001);
+  float G=(nv/(nv*(1.0-k)+k))*(nl/(nl*(1.0-k)+k));
+  vec3 spec=D*G*F/max(4.0*nv*nl,.001);
+  float edge=1.0-d2/radius2;
+  // Smooth radius cutoff and a finite near field for the flame assembly.
+  float attenuation=edge*edge/max(d2,1.0);
+  lighting+=((1.0-F)*(1.0-metal)*base/PI+spec)*uHallLightColors[i]*(nl*attenuation);
+ }
+ return lighting;
+}
 
 void main(){
  worldPosition=rasterPosition;localPosition=rasterLocal;
@@ -408,6 +438,16 @@ void main(){
  gl_FragDepth=clamp(clip.z/clip.w*.5+.5,0.0,1.0);
 #endif
  vec3 n=normalize(normal),v=normalize(uEye-worldPosition),l=lightDirection,h=normalize(v+l);
+ // Pattern 150 is self-lit. Route it before surface-array or shadow sampling.
+ if(abs(surf.z-150.0)<.1){
+  float fog=1.0-exp(-length(uEye-worldPosition)*uFogDensity);
+  vec3 emission=max(color,vec3(0.0))*max(atlasView,0.0);
+  vec3 sky=atmosphereFog(normalize(worldPosition-uEye));
+  outDirect=vec4(mix(emission,sky,fog),1.0);
+  outAmbient=vec4(0.0,0.0,0.0,1.0);
+  outNormal=vec4(mat3(uView)*n,1.0);
+  return;
+ }
  vec3 base=color;float rough=clamp(surf.x,.06,1.0),metal=surf.y;
  float layer=surf.z-20.0;
  bool foliage=(layer>=-.5&&layer<3.5)||(layer>=13.5&&layer<15.5)||(layer>=17.5&&layer<19.5);
@@ -588,6 +628,8 @@ void main(){
  vec3 direct=((1.0-F)*(1.0-metal)*base/PI+spec)*uLightColor*nl*sunVisibility;
  if(foliage||(surf.z>6.5&&surf.z<8.5))
    direct+=base*uLightColor*vec3(.08,.10,.06)*pow(max(dot(-n,l),0.0),2.0)*sunVisibility;
+ if(uHallLightCount>0)
+  direct+=hallLighting(worldPosition,n,v,base,f0,nv,a2,k,metal);
  // Analytic environment approximation: no captured reflections or global illumination yet.
  vec3 env=sky(reflect(-v,n));vec3 ambient=(1.0-metal)*base*mix(vec3(.07,.085,.09),vec3(.20,.24,.29),n.y*.5+.5)+env*f0*(1.0-.6*rough);
  if(abs(surf.z-18.0)<.1){

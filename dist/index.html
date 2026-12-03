@@ -5,7 +5,18 @@
 <label id="biome-control" hidden><select id="biome" aria-label="Bioma"><option value="forest">Bosque templado</option><option value="desert">Desierto</option><option value="snow">Montañas nevadas</option><option value="tropical">Trópico</option><option value="bamboo">Bosque de bambú</option></select></label>
 <div id="shore-control" class="scene-select" hidden><select id="water-mode" aria-label="Tipo de agua"><option value="lake">Orilla del lago</option><option value="river">Río</option><option value="falls">Cascada</option></select>
 <div id="bridge-controls" hidden><select id="bridge-style" aria-label="Estilo de puente"><option value="timber">Pasarela de madera</option><option value="roman">Puente romano</option><option value="gothic">Puente gótico</option></select><button id="bridge-view" type="button" hidden>Ver cruce</button></div></div>
-<label id="building-control" class="scene-select" hidden><select id="building-form" aria-label="Estilo de edificación"><option value="cabin">Cabaña de madera</option><option value="stone">Refugio de piedra</option><option value="shelter">Pabellón abierto</option><option value="house">Casa de teja</option><option value="storehouse">Almacén de entramado</option><optgroup label="Almacén generado"><option value="storehouse-2">2 crujías</option><option value="storehouse-3">3 crujías</option><option value="storehouse-4">4 crujías</option></optgroup></select></label></section>
+<label id="building-control" class="scene-select" hidden><select id="building-form" aria-label="Estilo de edificación"><option value="cabin">Cabaña de madera</option><option value="stone">Refugio de piedra</option><option value="shelter">Pabellón abierto</option><option value="house">Casa de teja</option><option value="storehouse">Almacén de entramado</option><optgroup label="Almacén generado"><option value="storehouse-2">2 crujías</option><option value="storehouse-3">3 crujías</option><option value="storehouse-4">4 crujías</option></optgroup><option value="hall">Sala de pruebas</option></select></label>
+<details id="hall-controls" class="scene-select" hidden>
+<summary>Banco de pruebas</summary>
+<label class="select-label">Animación<select id="hall-motion"><option value="reposo">Reposo</option><option value="marcha">Marcha</option><option value="carrera">Carrera</option></select></label>
+<div class="actions"><button id="hall-play" type="button" aria-pressed="false">Reproducir</button><button id="hall-reset" type="button">Reiniciar</button><button id="hall-focus" type="button">Enfocar modelo</button></div>
+<label class="select-label">Giro del modelo<input id="hall-turn" type="range" min="0" max="360" step="1" value="0"></label>
+<label class="select-label">Posición lateral<input id="hall-x" type="range" min="-9" max="9" step=".1" value="0"></label>
+<label class="select-label">Posición longitudinal<input id="hall-z" type="range" min="-12" max="12" step=".1" value="0"></label>
+<div class="actions"><button id="hall-target" type="button">Sobre el modelo</button><button id="hall-area" type="button">En el suelo</button></div>
+<label class="toggle">Objetos de referencia<input id="hall-references" type="checkbox" checked></label>
+<label class="toggle">Luz de candelabros<input id="hall-lights" type="checkbox" checked></label>
+</details></section>
 <aside id="panel" hidden><div class="panel-heading"><h2>Revisar la escena</h2><button id="close-panel" aria-label="Cerrar ajustes">×</button></div>
 <label class="select-label">Calidad<select id="quality"><option value="eco">Ahorro · 640 px / sombras 512²</option><option value="balanced" selected>Equilibrada · 960 px / sombras 1024²</option><option value="detail">Detalle · 1280 px / sombras 2048²</option></select></label>
 <p class="hint">Objetivo de memoria del perfil tablet: hasta 4 GB, sin reserva garantizada del navegador. Límite de 30 FPS. La resolución indicada corresponde al lado mayor.</p>

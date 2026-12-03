@@ -5,16 +5,17 @@ export function flightLimits(altitude) {
     return [Math.max(.1, (altitude - 60) * .02), Math.max(250, altitude * 1.6 + 150)];
 }
 
-export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor, ascentCeiling) {
+export function fly(eye, yaw, axes, seconds, edge, surfaceAt, descentFloor, ascentCeiling, maxAltitude=ceiling) {
     const [forward, right, vertical] = axes;
     const magnitude = Math.hypot(forward, right, vertical);
     const speed = 8 + Math.min(352, Math.max(0, eye[1]) * .7);
     const distance = magnitude > 0 ? speed * seconds / magnitude : 0;
     const dx = (forward * Math.sin(yaw) - right * Math.cos(yaw)) * distance;
     const dz = (forward * Math.cos(yaw) + right * Math.sin(yaw)) * distance;
-    const bound = value => Math.min(edge, Math.max(-edge, value));
-    const x = bound(eye[0] + dx), z = bound(eye[2] + dz);
-    const y = Math.min(ceiling, eye[1] + vertical * distance);
+    const [edgeX,edgeZ]=typeof edge==='number'?[edge,edge]:edge;
+    const bound = (value,limit) => Math.min(limit, Math.max(-limit, value));
+    const x = bound(eye[0] + dx,edgeX), z = bound(eye[2] + dz,edgeZ);
+    const y = Math.min(maxAltitude, eye[1] + vertical * distance);
     const steps=Math.max(1,Math.ceil(Math.hypot(x-eye[0],z-eye[2])/.6));
     let minimum=surfaceAt(x,z)+flightClearance;
     for(let i=1;i<steps;i++){

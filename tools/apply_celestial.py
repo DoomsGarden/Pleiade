@@ -39,12 +39,27 @@ float channelWetness(vec3 position){
  return edgeWet*spray;
 }
 """
- t=t[:at]+(material_light+water_profile+shore_material+(shader_dir/'bridge_materials.glsl').read_text() if name=='material' else common)+'\n'+t[at:]
+ surface_materials=(shader_dir/'bridge_materials.glsl').read_text()+(shader_dir/'hall_lighting.glsl').read_text()
+ t=t[:at]+(material_light+water_profile+shore_material+surface_materials if name=='material' else common)+'\n'+t[at:]
  if name=='material':
   t=t.replace('const vec3 lightDirection=vec3(-.4562,.7603,.4562);','uniform vec3 lightDirection;')
   t=t.replace('vec3(.074,.082,.067),sky(reflectRay)*2.05', 'vec3(.074,.082,.067)*mix(.12,1.0,uDaylight),atmosphereFog(reflectRay)*mix(.82,2.05,uDaylight)')
   t=t.replace('vec3(4.4,3.95,3.2)','uLightColor').replace('base*vec3(.35,.40,.20)','base*uLightColor*vec3(.08,.10,.06)')
   t=t.replace('float fog=1.0-exp','ambient*=uSkyAmbient;\n float fog=1.0-exp').replace('direct=mix(direct,vec3(.29,.36,.42),fog)','direct=mix(direct,atmosphereFog(normalize(worldPosition-uEye)),fog)')
+  t=t.replace(' vec3 base=color;float rough=',''' // Pattern 150 is self-lit. Route it before surface-array or shadow sampling.
+ if(abs(surf.z-150.0)<.1){
+  float fog=1.0-exp(-length(uEye-worldPosition)*uFogDensity);
+  vec3 emission=max(color,vec3(0.0))*max(atlasView,0.0);
+  vec3 sky=atmosphereFog(normalize(worldPosition-uEye));
+  outDirect=vec4(mix(emission,sky,fog),1.0);
+  outAmbient=vec4(0.0,0.0,0.0,1.0);
+  outNormal=vec4(mat3(uView)*n,1.0);
+  return;
+ }
+ vec3 base=color;float rough=''')
+  t=t.replace(' // Analytic environment approximation:', ''' if(uHallLightCount>0)
+  direct+=hallLighting(worldPosition,n,v,base,f0,nv,a2,k,metal);
+ // Analytic environment approximation:''')
   t=t.replace('PBRSurface timberSurface(vec3 n){','PBRSurface bridgeTimber(PBRSurface,vec3,vec3,vec3,float);\nPBRSurface timberSurface(vec3 n){')
   t=t.replace(''' if(objectDimensions.y>max(objectDimensions.x,objectDimensions.z)){p=p.yxz;an=an.yxz;}
  else if(objectDimensions.z>objectDimensions.x){p=p.zxy;an=an.zxy;}''',''' // Timber can specify the cut axis. Existing meshes choose the longest edge.

@@ -7,6 +7,7 @@ import {plantContact} from '../dist/plant_contact.js';
 import {flightClearance,fly} from '../dist/flight.js';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from '../dist/river_bridge.js';
 import {cloudTransmission,generateWorld} from '../dist/celestial.js';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from '../dist/hall_trial.js';
 const weatherDraws=[];
 let id=0,boundFbo=null,activeUnit=0,currentProgram=null;const attachments=new Map(),textures=new Map(),buffers=new Map();let drawCalls=0;const uniformWrites=new Map();
 let boundVao,sceneSubmissions,shadowPasses=0;
@@ -1120,3 +1121,38 @@ for(const mode of ['river','falls']){
  }
 }
 console.log('PASS: both rendered approaches on all three bridges, diagonal deck joints and descent from below.');
+
+const hall=createHallTrial();
+const restingTrial=hallTrialFrame(hall);
+assert.equal(hall.playing,false);
+assert.equal(restingTrial.effects.length,0);
+hall.motion='marcha';
+advanceHallTrial(hall,.2);
+assert.deepEqual(hallTrialFrame(hall),restingTrial,'a selected animation waits for playback');
+hall.playing=true;
+advanceHallTrial(hall,.2);
+const walkingTrial=hallTrialFrame(hall);
+assert.notDeepEqual(walkingTrial.body,restingTrial.body);
+hall.playing=false;
+advanceHallTrial(hall,.8);
+assert.deepEqual(hallTrialFrame(hall),walkingTrial,'pausing holds the pose');
+const rotation=trial=>trial.body.slice(0,3);
+hall.yaw=Math.PI/2;
+assert.notDeepEqual(rotation(walkingTrial),rotation(hallTrialFrame(hall)));
+hall.x=2;
+hall.z=3;
+activateHallEffect(hall,'target');
+assert.equal(hallTrialFrame(hall).effects[12],2);
+hall.x=4;
+assert.equal(hallTrialFrame(hall).effects[12],4,'the target effect follows the manipulated model');
+activateHallEffect(hall,'area');
+hall.x=8;
+assert.equal(hallTrialFrame(hall).effects[12],4,'the area stays at its activation point');
+advanceHallTrial(hall,1.6);
+assert.equal(hallTrialFrame(hall).effects.length,0);
+const trialRing=hallRingMesh();
+assert.equal(trialRing.indices.length/3,96);
+assert(trialRing.indices.every(i=>i<trialRing.vertices.length/8));
+const limitedFlight=fly([0,hallCeiling,0],0,[1,1,1],30,hallBounds,()=>0,undefined,undefined,hallCeiling);
+assert.deepEqual(limitedFlight,[-hallBounds[0],hallCeiling,hallBounds[1]],'indoor flight respects all the room limits');
+console.log('PASS: manual hall animation, model turn, target and area effects and indoor flight bounds.');

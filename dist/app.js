@@ -5,6 +5,7 @@ import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from './hall_trial.js';
 const $=id=>document.getElementById(id), canvas=$('view');
 const VERSION='0.000.00.051';
 const polePitch=Math.PI/2;
@@ -43,7 +44,10 @@ let windCasters=false,shadowWindStep=-1,shadowWind=0;
 const storehouseBays={'storehouse':3,'storehouse-2':2,'storehouse-3':3,'storehouse-4':4};
 const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja',
  storehouse:'El almacén de entramado','storehouse-2':'Almacén generado · 2 crujías',
- 'storehouse-3':'Almacén generado · 3 crujías','storehouse-4':'Almacén generado · 4 crujías'};
+ 'storehouse-3':'Almacén generado · 3 crujías','storehouse-4':'Almacén generado · 4 crujías',hall:'Sala de pruebas'};
+const hallTrial=createHallTrial();
+const inHall=()=>state.scene==='building'&&state.buildingForm==='hall';
+let hallLights=[],hallLightColors=[],hallOutsideFov,hallShadowStep=-1;
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
 const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
@@ -346,15 +350,21 @@ function uploadSceneMeshes({eye,forward,right,up}){
 function useScene(name){
  if(!['building','materials','shore','biomes'].includes(name))return;
  state.scene=name;
+ if(inHall()&&hallOutsideFov===undefined){
+  hallOutsideFov=opticalFov;setOpticalFov(70);
+ }else if(!inHall()&&hallOutsideFov!==undefined){
+  setOpticalFov(hallOutsideFov);hallOutsideFov=undefined;
+ }
  state.underwater=false;$('dive').textContent='Mirar bajo el agua';$('dive').disabled=name!=='shore';
  if(name==='biomes')regenerateBiome();
  if(name==='shore'&&!watershed)regenerateShore();
  state.water=name==='shore';$('water').checked=state.water;$('water').disabled=name!=='shore';$('ssr').disabled=name!=='shore';
- const labels={shore:[shoreNames[state.waterMode],'Agua, corriente y vegetación de ribera.'],materials:['Vegetación de cerca','Agujas, frondes, hojas y corteza.'],building:[buildingNames[state.buildingForm],'Madera, piedra y sombras de contacto.']};
+ const labels={shore:[shoreNames[state.waterMode],'Agua, corriente y vegetación de ribera.'],materials:['Vegetación de cerca','Agujas, frondes, hojas y corteza.'],building:[buildingNames[state.buildingForm],inHall()?'Control de modelos, animación y efectos.':'Madera, piedra y sombras de contacto.']};
  const [title,description]=name==='biomes'?[biomes[state.biome].title,biomes[state.biome].description]:labels[name];
  $('scene-title').textContent=title;$('scene-description').textContent=description;
  $('biome-control').hidden=name!=='biomes';
  $('shore-control').hidden=name!=='shore';$('building-control').hidden=name!=='building';
+ $('hall-controls').hidden=!inHall();$('hall-controls').open=false;
  syncBridgeControls();
  $('impact-actions').hidden=name!=='materials';
  if(name!=='materials')detached=null;
@@ -368,6 +378,7 @@ function setWaterMode(mode){
 }
 function setBuildingForm(form){
  if(!Object.hasOwn(buildingNames,form))return;
+ if(form==='hall'&&!sceneData.buildingForms.hall)return;
  state.buildingForm=form;$('building-form').value=form;useScene('building');
 }
 function setClimate(season,weather,suggestClouds=true){
@@ -395,7 +406,9 @@ function resetCamera(){
   camera={target:[x,activeBiome.height(x,z)+rise,z],yaw,pitch,distance};
  }else if(state.scene==='building'){
   const bays=storehouseBays[state.buildingForm];
-  if(bays){
+  if(inHall()){
+   camera={target:[0,3,-.6],yaw:.18,pitch:.065,distance:23};
+  }else if(bays){
    const portrait=innerWidth<innerHeight;
    camera={target:[0,portrait?2.85:2.1,1.1],yaw:.42,pitch:.22,distance:(portrait?19:16.5)+(bays-3)*1.8};
   }else camera={target:[0,1.65,0],yaw:.72,pitch:.26,distance:14.5};
@@ -465,7 +478,7 @@ function beginFlight(){
  flight={eye:[...eye],yaw,pitch,
   previousView:{skyView,underwater:state.underwater}};
  state.underwater=false;$('dive').textContent='Mirar bajo el agua';skyView=false;
- flight.eye=fly(flight.eye,flight.yaw,[0,0,0],0,flightEdge(),surfaceAt);
+ flight.eye=fly(flight.eye,flight.yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,inHall()?hallCeiling:ceiling);
  // The starting altitude can jump across layers even when the frame clock is paused.
  cloudBuiltAt=-Infinity;
  $('flight-controls').hidden=false;$('orbit-controls').hidden=true;
@@ -473,7 +486,7 @@ function beginFlight(){
  $('flight-height').textContent=Math.round(flight.eye[1])+' m';
 }
 function flightEdge(){
- return state.scene==='biomes'?43:state.scene==='shore'?45:15;
+ return inHall()?hallBounds:state.scene==='biomes'?43:state.scene==='shore'?45:15;
 }
 function shoreDescentFloor(from,to){
  return state.scene==='shore'&&shoreBridge?bridgeDescentFloor(shoreBridge,from,to,flightClearance):-Infinity;
@@ -486,7 +499,7 @@ function advanceFlight(dt){
  const touch=[...flightButtons.values()];
  const held=command=>flightKeys.has(command)||touch.includes(command);
  const axis=(positive,negative)=>Number(held(positive))-Number(held(negative));
- flight.eye=fly(flight.eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling);
+ flight.eye=fly(flight.eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,inHall()?hallCeiling:ceiling);
  const text=Math.round(flight.eye[1])+' m';
  if($('flight-height').textContent!==text)$('flight-height').textContent=text;
 }
@@ -516,6 +529,7 @@ function cameraFrame(){
  if(skyView){
   const [x,,z]=camera.target;
   const eye=[x,Math.max(flightAltitude,surfaceAt(x,z)+flightClearance),z];
+  if(inHall())clampHallEye(eye);
   const label=Math.round(eye[1]*10)/10+' m';
   if($('altitude-label').textContent!==label)$('altitude-label').textContent=label;
   return atmosphericFrame(eye,camera.yaw,camera.pitch);
@@ -525,11 +539,29 @@ function cameraFrame(){
  const eye=math.add(camera.target,math.scale(direction,camera.distance));
  const ground=state.scene==='biomes'?activeBiome:state.scene==='shore'?watershed:null;
  eye[1]=Math.max(ground?ground.height(eye[0],eye[2])+.46:.3,eye[1]);
+ if(inHall())clampHallEye(eye);
  return projectedFrame(eye,math.look(eye,camera.target));
+}
+function clampHallEye(eye){
+ eye[0]=Math.max(-hallBounds[0],Math.min(hallBounds[0],eye[0]));
+ eye[1]=Math.max(flightClearance,Math.min(hallCeiling,eye[1]));
+ eye[2]=Math.max(-hallBounds[1],Math.min(hallBounds[1],eye[2]));
 }
 function setQuality(name){state.quality=name;$('quality').value=name;if(state.ready){drawAnchor=null;resizeShadow();resize();}}
 function drawGroup(g){gl.bindVertexArray(g.mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,g.mesh.count,gl.UNSIGNED_INT,0,g.instances);}
 function drawGroups(){for(const g of groups)drawGroup(g);}
+function hallDrawBatches(){
+ const {body,effects}=hallTrialFrame(hallTrial);
+ const batches=[];
+ for(const [id,data] of [['hall-trial-body',body],['hall-trial-ring',effects]]){
+  if(!data.length)continue;
+  const mesh=meshes.get(id);
+  gl.bindBuffer(gl.ARRAY_BUFFER,mesh.instances);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+  batches.push({mesh,instances:data.length/24});
+ }
+ return batches;
+}
 function drawWater(c){
  const mesh=meshes.get('shore-water'),p=programs.water;
  gl.bindFramebuffer(gl.FRAMEBUFFER,waterFbo);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -629,19 +661,34 @@ function render(){if(!state.ready||gl.isContextLost())return;
  resize();skyFrame=celestialFrame(world);
  const groundTransmission=cloudTransmission(world,skyFrame.light,cloudAmount,undefined,state.time);
  surfaceLightColor=skyFrame.lightColor.map(x=>x*groundTransmission);
- surfaceAmbient=skyFrame.ambient*(.5+.5*groundTransmission);
- const range=state.scene==='biomes'?64:state.scene==='building'?12:32;
- lightVP=math.mul(math.ortho(-range,range,-range,range,.1,200),math.look(math.scale(skyFrame.light,100),[0,0,0]));
+ const hall=inHall();
+ surfaceAmbient=skyFrame.ambient*(.5+.5*groundTransmission)*(hall?.63+.31*skyFrame.daylight:1);
+ const range=hall?40:state.scene==='biomes'?64:state.scene==='building'?12:32;
+ const lightTarget=hall?[0,8,0]:[0,0,0];
+ lightVP=math.mul(math.ortho(-range,range,-range,range,.1,200),math.look(math.add(lightTarget,math.scale(skyFrame.light,100)),lightTarget));
  const c=cameraFrame();uploadSceneMeshes(c);updateCloudCache(c);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.disable(gl.BLEND);
+ const hallBatches=hall?hallDrawBatches():[];
+ const trialStep=Math.floor(hallTrial.clock*12);
+ if(hall&&trialStep!==hallShadowStep){hallShadowStep=trialStep;shadowDirty=true;}
  const windStep=Math.floor(state.time*3);
  const windChanged=windCasters&&(windStep!==shadowWindStep||climate.wind!==shadowWind);
  if(state.shadows&&(shadowDirty||windChanged)){
   gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFbo);gl.viewport(0,0,shadowSize,shadowSize);gl.clear(gl.DEPTH_BUFFER_BIT);
   const p=programs.shadow;gl.useProgram(p.id);um(p,'uVP',lightVP);uf(p,'uTime',state.time);uf(p,'uWind',climate.wind);
-  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4);drawGroups();gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4);drawGroups();
+  if(hallBatches.length)drawGroup(hallBatches[0]);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
   shadowDirty=false;shadowWindStep=windStep;shadowWind=climate.wind;
  }
- gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFbo);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let p=programs.material;gl.useProgram(p.id);skyUniforms(p,c);um(p,'uVP',c.vp);um(p,'uView',c.v);um(p,'uLightVP',lightVP);uv(p,'uEye',c.eye);uf(p,'uTime',state.time);uf(p,'uWind',climate.wind);uv(p,'uClimate',[climate.autumn,climate.frost,climate.wet]);uf(p,'uWetTime',state.waveTime);uf(p,'uWaveStrength',state.waveStrength);uf(p,'uFogDensity',c.fogDensity);uf(p,'uTerrainSeed',world.seed%65536);ui(p,'uShadows',state.shadows);ui(p,'uShadowSoft',state.shadowSoft);ui(p,'uNatural',1);ui(p,'uMaterials',state.materials);ui(p,'uWet',state.scene==='shore'&&state.water&&state.waterMode==='lake');ui(p,'uShoreWaterMode',state.scene==='shore'&&state.water?waterModes.indexOf(state.waterMode):-1);ui(p,'uVisibilityEnabled',0);bind(shadowTexture,0);bind(visibilityTexture,11);ui(p,'uShadow',0);materialTextures.forEach((t,i)=>bind(t,5+i));drawGroups();
+ gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFbo);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let p=programs.material;gl.useProgram(p.id);skyUniforms(p,c);um(p,'uVP',c.vp);um(p,'uView',c.v);um(p,'uLightVP',lightVP);uv(p,'uEye',c.eye);uf(p,'uTime',state.time);uf(p,'uWind',climate.wind);uv(p,'uClimate',[climate.autumn,climate.frost,climate.wet]);uf(p,'uWetTime',state.waveTime);uf(p,'uWaveStrength',state.waveStrength);uf(p,'uFogDensity',c.fogDensity);uf(p,'uTerrainSeed',world.seed%65536);ui(p,'uShadows',state.shadows);ui(p,'uShadowSoft',state.shadowSoft);ui(p,'uNatural',1);ui(p,'uMaterials',state.materials);ui(p,'uWet',state.scene==='shore'&&state.water&&state.waterMode==='lake');ui(p,'uShoreWaterMode',state.scene==='shore'&&state.water?waterModes.indexOf(state.waterMode):-1);ui(p,'uVisibilityEnabled',0);bind(shadowTexture,0);bind(visibilityTexture,11);ui(p,'uShadow',0);materialTextures.forEach((t,i)=>bind(t,5+i));
+ const localLightCount=hall&&$('hall-lights').checked?hallLights.length/4:0;
+ ui(p,'uHallLightCount',localLightCount);
+ if(localLightCount){
+  gl.uniform4fv(loc(p,'uHallLights[0]'),hallLights);
+  gl.uniform3fv(loc(p,'uHallLightColors[0]'),hallLightColors);
+ }
+ drawGroups();
+ for(const batch of hallBatches)drawGroup(batch);
  const waterVisible=state.water&&state.scene==='shore';
  if(waterVisible)drawWater(c);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);p=programs.composite;gl.useProgram(p.id);skyUniforms(p,c);bind(cloudTexture||visibilityTexture,13);ui(p,'uCloudMap',13);ui(p,'uCloudCached',cloudReuse&&cloudAmount>0);for(let i=0;i<4;i++)bind(targets[[0,1,3,2][i]],i);bind(waterDepth,4);ui(p,'uWaterDepth',4);ui(p,'uContact',state.hdr&&state.contact);ui(p,'uWater',waterVisible);ui(p,'uWaterSSR',state.ssr&&state.water);ui(p,'uUnderwater',state.underwater&&state.water);setWaterUniforms(p);ui(p,'uContactCount',waterContacts.length/3);
@@ -657,6 +704,7 @@ function tick(now){
  const dt=lastTime?Math.max(0,Math.min(.25,(now-lastTime)/1000)):0;
  lastTime=now;lastFrame=now;
  state.time+=dt;
+ if(inHall())advanceHallTrial(hallTrial,dt);
  if(state.animation)state.waveTime+=dt;
  if(skyRunning){
   world.elapsedDays+=dt/world.daySeconds;shadowDirty=true;syncSkyUI();
@@ -688,6 +736,29 @@ function adjustLook(yawDelta,pitchDelta){
  view.pitch=Math.max(minPitch,Math.min(maxPitch,view.pitch+pitchDelta));
 }
 function setupUI(){
+ const refreshTrial=()=>{shadowDirty=true;if(state.ready&&state.paused&&inHall())render();};
+ $('hall-motion').onchange=()=>{
+  hallTrial.motion=$('hall-motion').value;hallTrial.clock=0;refreshTrial();
+ };
+ $('hall-play').onclick=()=>{
+  hallTrial.playing=!hallTrial.playing;
+  $('hall-play').textContent=hallTrial.playing?'Pausar':'Reproducir';
+  $('hall-play').setAttribute('aria-pressed',String(hallTrial.playing));
+ };
+ $('hall-reset').onclick=()=>{hallTrial.clock=0;hallTrial.effect=null;refreshTrial();};
+ $('hall-focus').onclick=()=>{
+  if(!inHall())return;
+  endFlight();clearPointerState();skyView=false;
+  camera={target:[hallTrial.x,1.08,hallTrial.z],yaw:.38,pitch:.20,distance:7.6};
+  refreshTrial();
+ };
+ $('hall-turn').oninput=()=>{hallTrial.yaw=Number($('hall-turn').value)*Math.PI/180;refreshTrial();};
+ $('hall-x').oninput=()=>{hallTrial.x=Number($('hall-x').value);refreshTrial();};
+ $('hall-z').oninput=()=>{hallTrial.z=Number($('hall-z').value);refreshTrial();};
+ $('hall-references').onchange=()=>{hallTrial.references=$('hall-references').checked;refreshTrial();};
+ $('hall-lights').onchange=refreshTrial;
+ $('hall-target').onclick=()=>{activateHallEffect(hallTrial,'target');refreshTrial();};
+ $('hall-area').onclick=()=>{activateHallEffect(hallTrial,'area');refreshTrial();};
  $('biome').onchange=()=>useBiome($('biome').value);
  $('water-mode').onchange=()=>setWaterMode($('water-mode').value);
  $('building-form').onchange=()=>setBuildingForm($('building-form').value);
@@ -840,6 +911,15 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
   if(mesh.mid!==undefined)needed.add(mesh.mid);
  }
  await Promise.all(sceneData.meshes.filter(m=>needed.has(m.id)).map(loadMesh));
+ if(sceneData.buildingForms.hall){
+  const {vertices,indices,stride}=bridgeBoxGeometry;
+  makeMesh({id:'hall-trial-body',indices:indices.length},vertices,indices,stride*4);
+  const ring=hallRingMesh();
+  makeMesh({id:'hall-trial-ring',indices:ring.indices.length},ring.vertices,ring.indices,32);
+  const lights=(sceneData.hallLights??[]).slice(0,8);
+  hallLights=new Float32Array(lights.flatMap(({position,radius})=>[...position,radius]));
+  hallLightColors=new Float32Array(lights.flatMap(({color,intensity})=>color.map(value=>value*intensity)));
+ }
  addWoodLOD(sceneData.meshIds.wood,'wood-far',.288);
  addWoodLOD(sceneData.meshIds.branch,'branch-far',.021);
  const layerInfo=await fetchData('assets/surfaces.json');
@@ -857,8 +937,8 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
  }
  for(const name of ['ground','bark','rock']){let bytes=new Uint8Array(await fetchData('assets/'+name+'.rgba','buffer'));for(let i=0;i<2;i++){let t=texture(512,512,i===0?gl.SRGB8_ALPHA8:gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,bytes.subarray(i*512*512*4,(i+1)*512*512*4),true);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);materialTextures.push(t);}}
  gl.useProgram(programs.material.id);['uGroundColor','uGroundNormal','uBarkColor','uBarkNormal','uRockColor','uRockNormal'].forEach((name,i)=>ui(programs.material,name,5+i));ui(programs.material,'uVisibility',11);visibilityTexture=texture(1,1,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));bind(visibilityTexture,11);
- gl.useProgram(programs.composite.id);['uDirect','uAmbient','uDepth','uNormal'].forEach((n,i)=>ui(programs.composite,n,i));emptyVAO=gl.createVertexArray();sceneFbo=gl.createFramebuffer();shadowFbo=gl.createFramebuffer();waterFbo=gl.createFramebuffer();resizeShadow();resize();uploadStars();useScene('shore');state.ready=true;render();$('status').hidden=true;$('state').textContent='Local';statTime=performance.now();frameRequest=requestAnimationFrame(tick);
- window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){endFlight();cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));flightAltitude=Math.max(2,Math.min(ceiling,altitude));setOpticalFov(fov);skyView=true;},get camera(){return camera;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
+ gl.useProgram(programs.composite.id);['uDirect','uAmbient','uDepth','uNormal'].forEach((n,i)=>ui(programs.composite,n,i));emptyVAO=gl.createVertexArray();sceneFbo=gl.createFramebuffer();shadowFbo=gl.createFramebuffer();waterFbo=gl.createFramebuffer();resizeShadow();resize();uploadStars();if(params.has('hall')&&sceneData.buildingForms.hall)setBuildingForm('hall');else useScene('shore');state.ready=true;render();$('status').hidden=true;$('state').textContent='Local';statTime=performance.now();frameRequest=requestAnimationFrame(tick);
+ window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){endFlight();cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));flightAltitude=Math.max(2,Math.min(ceiling,altitude));setOpticalFov(fov);skyView=true;},get camera(){return camera;},get hallTrial(){return inHall()?{...hallTrial,effect:hallTrial.effect&&{...hallTrial.effect}}:null;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
  if(params.has('test'))import('./test.js').then(m=>m.run(window.pleiade)).catch(fail);
 }
 start().catch(fail);
