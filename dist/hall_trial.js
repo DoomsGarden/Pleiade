@@ -1,8 +1,9 @@
 const cycleByMotion={reposo:0,marcha:1.55,carrera:2.55};
 const emission=[.22,.72,1.0];
 const areaEmission=[.43,1.0,.38];
-export const hallBounds=[16.2,26.2];
-export const hallCeiling=15.8;
+// Keep the eye inside the 0.90 m walls and below the transverse beams.
+export const hallBounds=[15.45,25.45];
+export const hallCeiling=11.55;
 
 export function createHallTrial(){
     return {motion:'reposo',playing:false,clock:0,yaw:0,x:0,z:0,effect:null,references:true};
