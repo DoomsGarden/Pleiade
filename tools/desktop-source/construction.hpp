@@ -160,15 +160,26 @@ inline void appendTimberStorehouse(Scene &scene, std::optional<int> modularBays 
     constexpr float footing = -.56f, plinth = floor - .025f;
     piece({0, (plinth + footing) * .5f, 0}, {7.56f, plinth - footing, depth + .38f}, stone,
           SurfaceLayer::Masonry);
+    if (modularBays)
+        piece({0, floor - .037f, 0}, {7.19f, .05f, depth + .20f}, timber, SurfaceLayer::Timber);
     const int courses = modularBays ? bays : 1;
-    const float courseDepth = depth / courses;
-    const auto courseCenter = [&](int course) { return -front + (course + .5f) * courseDepth; };
-    for (int course = 0; course < courses; ++course)
+    struct Run { float center, length; };
+    const auto courseRun = [&](int course, float jointInset, float endInset, float authoredLength) {
+        if (!modularBays)
+            return Run{0, authoredLength};
+        const float start = bayEdge(course) + (course == 0 ? endInset : jointInset);
+        const float end = bayEdge(course + 1) - (course + 1 == courses ? endInset : jointInset);
+        return Run{(start + end) * .5f, end - start};
+    };
+    for (int course = 0; course < courses; ++course) {
+        // A narrow joint exposes timber backing. Only the two external edges overhang.
+        const auto run = courseRun(course, .002f, -.12f, depth + .24f);
         for (int i = 0; i < 20; ++i)
-            piece({-3.42f + .36f * i, floor - .025f, courseCenter(course)},
-                  {.362f, .052f, courseDepth + .24f},
+            piece({-3.42f + .36f * i, floor - .025f, run.center},
+                  {modularBays ? .356f : .362f, .052f, run.length},
                   V3{.80f, .73f, .62f} * (.94f + .07f * std::sin(i * 2.17f + course * 1.67f)),
                   SurfaceLayer::Timber);
+    }
 
     // Framing and infill meet at each bay, leaving one cargo opening down to the floor.
     constexpr float post = .24f, wall = .20f;
@@ -179,11 +190,17 @@ inline void appendTimberStorehouse(Scene &scene, std::optional<int> modularBays 
     for (float side : {-1.f, 1.f}) {
         const float x = side * wallX;
         for (int course = 0; course < courses; ++course) {
-            const float z = courseCenter(course);
-            piece({x, floor + body * .5f, z}, {wall, body, courseDepth + (modularBays ? .10f : 0)},
+            // Infill and middle rails sit in the posts. The upper rails stop
+            // just short of each transverse tie, whose ends project on the facade.
+            const auto infillRun = courseRun(course, .08f, .103f, depth);
+            const auto eaveRun = courseRun(course, .142f, .142f, depth + .22f);
+            const auto midRun = courseRun(course, .09f, .132f, depth + .08f);
+            piece({x, floor + body * .5f, infillRun.center}, {wall, body, infillRun.length},
                   infill, SurfaceLayer::Masonry);
-            piece({x, eave - .08f, z}, {.28f, .22f, courseDepth + .22f}, timber, SurfaceLayer::Timber);
-            piece({x, 1.70f, z}, {.26f, .18f, courseDepth + .08f}, timber, SurfaceLayer::Timber);
+            piece({x, eave - .08f, eaveRun.center}, {.28f, .22f, eaveRun.length}, timber,
+                  SurfaceLayer::Timber);
+            piece({x, 1.70f, midRun.center}, {.26f, .18f, midRun.length}, timber,
+                  SurfaceLayer::Timber);
         }
         for (int i = 0; i <= bays; ++i)
             upright(x, bayEdge(i));
@@ -191,25 +208,28 @@ inline void appendTimberStorehouse(Scene &scene, std::optional<int> modularBays 
             const bool reverse = modularBays && (i % 2 != 0);
             const float from = modularBays ? bayEdge(i + reverse) : -front + storehouseBayLength * i;
             const float to = modularBays ? bayEdge(i + !reverse) : from + storehouseBayLength;
-            inclined({x, 1.70f, from}, {x, eave - .08f, to}, {1, 0, 0},
-                     .17f, .26f, timber, SurfaceLayer::Timber);
+            const float inset = modularBays ? (reverse ? -.075f : .075f) : 0;
+            inclined({x, 1.70f, from + inset}, {x, eave - .08f, to - inset}, {1, 0, 0},
+                     .17f, modularBays ? .274f : .26f, timber, SurfaceLayer::Timber);
         }
         const float jamb = openingHalf + post * .5f;
         upright(side * jamb, front);
         piece({side * (wallX + jamb) * .5f, floor + body * .5f, front},
               {wallX - jamb, body, wall}, infill, SurfaceLayer::Masonry);
         piece({side * (wallX + jamb) * .5f, 1.70f, front},
-              {wallX - jamb, .18f, .26f}, timber, SurfaceLayer::Timber);
+              {wallX - jamb - (modularBays ? .03f : 0), .18f, .26f}, timber, SurfaceLayer::Timber);
         inclined({side * jamb, 1.70f, front}, {side * wallX, eave - .08f, front},
-                 {0, 0, 1}, .17f, .26f, timber, SurfaceLayer::Timber);
+                 {0, 0, 1}, .17f, modularBays ? .274f : .26f, timber, SurfaceLayer::Timber);
     }
     piece({0, floor + body * .5f, -front}, {wallX * 2, body, wall}, infill, SurfaceLayer::Masonry);
     upright(0, -front);
-    piece({0, 1.70f, -front}, {wallX * 2, .18f, .26f}, timber, SurfaceLayer::Timber);
+    piece({0, 1.70f, -front}, {wallX * 2 - (modularBays ? .03f : 0), .18f, .26f},
+          timber, SurfaceLayer::Timber);
     piece({0, (openingTop + eave) * .5f, front}, {2 * openingHalf + post, eave - openingTop, wall},
           infill, SurfaceLayer::Masonry);
-    piece({0, openingTop + .09f, front}, {2 * openingHalf + 2 * post, .18f, .27f},
-          timber, SurfaceLayer::Timber);
+    piece({0, openingTop + (modularBays ? .083f : .09f), front},
+          {2 * openingHalf + 2 * post - (modularBays ? .06f : 0), .18f, .27f}, timber,
+          SurfaceLayer::Timber);
     for (float z : {-front, front}) {
         piece({0, eave - .08f, z}, {7.46f, .22f, .28f}, timber, SurfaceLayer::Timber);
         scene.add(MeshType::Roof, {0, (eave + ridge) * .5f, z},

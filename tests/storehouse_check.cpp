@@ -27,12 +27,58 @@ bool solid(const Scene &scene, V3 point) {
     });
 }
 
+struct Face {
+    V3 center, normal;
+    std::array<V3, 2> axes;
+    std::array<float, 2> halves;
+    float reach(V3 axis) const {
+        return std::abs(dot(axis, axes[0])) * halves[0] +
+               std::abs(dot(axis, axes[1])) * halves[1];
+    }
+};
+
+void checkFaceJoints(const Scene &scene) {
+    // BeveledBox has a flat rectangle with a .061 bevel on each edge. Check
+    // all parallel, same-facing rectangles, including angled brace faces.
+    constexpr float flatHalf = .439f, epsilon = .00002f;
+    std::vector<Face> faces;
+    for (const auto &part : scene.objects) {
+        if (part.mesh != MeshType::BeveledBox)
+            continue;
+        const auto &m = part.gpu.model;
+        const V3 columns[]{{m.at(0, 0), m.at(1, 0), m.at(2, 0)},
+                           {m.at(0, 1), m.at(1, 1), m.at(2, 1)},
+                           {m.at(0, 2), m.at(1, 2), m.at(2, 2)}};
+        for (int face = 0; face < 3; ++face)
+            for (float sign : {-1.f, 1.f}) {
+                const V3 a = columns[(face + 1) % 3], b = columns[(face + 2) % 3];
+                faces.push_back({part.center + columns[face] * (sign * .5f),
+                                 unit(columns[face]) * sign, {unit(a), unit(b)},
+                                 {length(a) * flatHalf, length(b) * flatHalf}});
+            }
+    }
+    for (size_t i = 0; i < faces.size(); ++i)
+        for (size_t j = i + 1; j < faces.size(); ++j) {
+            const auto &a = faces[i], &b = faces[j];
+            const V3 delta = b.center - a.center;
+            if (dot(a.normal, b.normal) < .999999f || std::abs(dot(a.normal, delta)) > epsilon)
+                continue;
+            const auto separate = [&](V3 axis) {
+                return std::abs(dot(axis, delta)) >= a.reach(axis) + b.reach(axis) - epsilon;
+            };
+            const bool disjoint = std::any_of(a.axes.begin(), a.axes.end(), separate) ||
+                                  std::any_of(b.axes.begin(), b.axes.end(), separate);
+            assert(disjoint && "coplanar finish faces overlap");
+        }
+}
+
 void checkStorehouse(int bays) {
     const Scene scene = makeBuildingScene(BuildingForm::Storehouse, bays);
     const float depth = bays * storehouseBayLength, front = depth * .5f;
     const float timber = materialPattern(SurfaceLayer::Timber);
     const float stone = materialPattern(SurfaceLayer::Stone);
-    int posts = 0, braces = 0, portals = 0, floorboards = 0;
+    int posts = 0, braces = 0, portals = 0;
+    std::vector<const Object *> boards, middleRow;
     const Object *ramp = nullptr;
     for (const auto &part : scene.objects) {
         if (part.mesh != MeshType::BeveledBox)
@@ -48,15 +94,28 @@ void checkStorehouse(int bays) {
             continue;
         if (close(std::abs(part.center.x), 3.60f) && close(y.y, 3.43f))
             ++posts;
-        if (close(std::abs(part.center.x), 3.60f) && close(std::abs(x.z), storehouseBayLength))
+        if (close(std::abs(part.center.x), 3.60f) && close(std::abs(x.z), storehouseBayLength - .15f))
             ++braces;
         if (close(part.center.x, 0) && close(x.x, 7.46f) && close(part.center.y, 3.80f))
             ++portals;
-        if (close(y.y, .052f) && close(z.z, storehouseBayLength + .24f))
-            ++floorboards;
+        if (close(y.y, .052f) && close(x.x, .356f)) {
+            boards.push_back(&part);
+            if (close(part.center.x, .18f))
+                middleRow.push_back(&part);
+        }
     }
     assert(posts == 2 * (bays + 1) && braces == 2 * bays && portals == bays + 1);
-    assert(floorboards == 20 * bays);
+    assert(boards.size() == size_t(20 * bays) && middleRow.size() == size_t(bays));
+    for (const auto *a : boards)
+        for (const auto *b : boards)
+            if (a != b) {
+                const float gapX = std::abs(a->center.x - b->center.x) - a->half.x - b->half.x;
+                const float gapZ = std::abs(a->center.z - b->center.z) - a->half.z - b->half.z;
+                assert(std::max(gapX, gapZ) >= .0039f && "leave a joint between plank bodies");
+            }
+    assert(close(middleRow.front()->center.z - middleRow.front()->half.z, -front - .12f));
+    assert(close(middleRow.back()->center.z + middleRow.back()->half.z, front + .12f));
+    checkFaceJoints(scene);
     for (int i = 0; i <= bays; ++i) {
         const float z = -front + i * storehouseBayLength;
         for (float side : {-1.f, 1.f}) {
