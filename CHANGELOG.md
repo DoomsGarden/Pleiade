@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.054 — vuelo con coordenadas por sectores
+
+- El vuelo atmosférico usa sectores de 64 bits y desplazamientos locales en metros. Al cruzar un límite de sector, la cámara, las colisiones y las nubes siguen usando el marco local de la escena.
+- El JSON de mundo v1 puede guardar un ancla opcional. Los mundos anteriores siguen usando el origen. El informe del visor durante el vuelo muestra el sector y el desplazamiento.
+
+---
+
 # Versión de prueba 0.000.00.053 — contacto en el banco de pruebas
 
 - Los controles de posición de **Sala** detienen la figura ante los dos objetos de referencia, incluso al mover el control de un extremo a otro. Puedes bordearlos o quitarlos para dejar libre la zona de ensayo.

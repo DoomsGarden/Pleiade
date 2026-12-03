@@ -1,4 +1,5 @@
 import {seasons,weatherModes} from './climate.js?v=0.000.00.031';
+import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
 
 // Fictional sky format v1. Independent of browser time and the terrestrial catalogue.
 export const TAU=Math.PI*2;
@@ -26,6 +27,7 @@ export function validateWorld(w){
      !Number.isFinite(settings.cloudAmount)||settings.cloudAmount<0||settings.cloudAmount>1)
    throw Error('Clima del mundo inválido.');
  }
+ if(Object.hasOwn(w,'flightAnchor'))readFlightAnchor(w.flightAnchor);
  return {...defaultRadii,...structuredClone(w)};
 }
 // Reduce the elapsed days before multiplying by TAU, including old worlds far from day zero.

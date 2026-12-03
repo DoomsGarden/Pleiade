@@ -45,6 +45,7 @@ const buttons=['shore','materials','building','biomes','hall'].map(name=>{const 
 globalThis.document={hidden:false,getElementById:el,querySelectorAll:()=>buttons,addEventListener(){}};
 globalThis.window=globalThis;globalThis.innerWidth=1200;globalThis.innerHeight=800;globalThis.devicePixelRatio=2;globalThis.location={search:''};const windowEvents={};globalThis.addEventListener=(type,listener)=>{windowEvents[type]=listener;};let nextFrame;globalThis.requestAnimationFrame=callback=>{nextFrame=callback;return 1;};globalThis.cancelAnimationFrame=()=>{};
 const worldStorageKey='pleiade-world-v1';
+const farFlightAnchor={sector:['5507000000000','-3','41'],local:[2**31-1/64,0,0]};
 const savedClimate={season:'winter',weather:'snow',cloudAmount:0};
 let savedWorldJson=JSON.stringify({...generateWorld(),climate:savedClimate}),worldWrites=0;
 globalThis.localStorage={
@@ -161,7 +162,7 @@ if(androidMock){
  el('import-world').onclick({preventDefault(){}});assert(openedWorld);
  const initial=pleiade.world;
  const initialClimate={season:pleiade.state.season,weather:pleiade.state.weather,cloudAmount:pleiade.report().celestial.cloudAmount};
- pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25,climate:savedClimate}));assert.equal(pleiade.world.elapsedDays,.25);
+ pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25,climate:savedClimate,flightAnchor:farFlightAnchor}));assert.equal(pleiade.world.elapsedDays,.25);
  pleiade.importWorldText('invalid JSON');assert.equal(pleiade.world.elapsedDays,.25);
  el('star-radius').value='1.25';el('star-radius').oninput();el('star-radius').onchange();
  el('satellite-radius').value='1.8';el('satellite-radius').oninput();el('satellite-radius').onchange();
@@ -178,6 +179,7 @@ if(androidMock){
  assert.equal(exported.starRadiusDegrees,1.25);
  assert.equal(exported.satelliteRadiusDegrees,1.8);
  assert.deepEqual(exported.climate,savedClimate);
+ assert.deepEqual(exported.flightAnchor,farFlightAnchor);
  assert.equal(snapshot.mime,'image/png');assert.equal(snapshot.bytes[0],137);
  pleiade.applyWorld({...initial,climate:initialClimate});
  console.log('PASS: Android file bridge, valid and invalid world import, PNG, JSON and eco startup. Mock only.');
@@ -1203,3 +1205,57 @@ assert.equal(el('hall-controls').hidden,true);
 pleiade.render();
 assert.equal(uniformWrites.get('uHallLightCount'),0);
 console.log('PASS: the Sala shortcut opens the controls and returns to the previous building.');
+
+{
+ const origin=generateWorld(12345);
+ const launch=(world,now)=>{
+  pleiade.useScene('shore');
+  pleiade.importWorldText(JSON.stringify(world));
+  pleiade.setAtmosphere({altitude:350,clouds:.6,fov:40});
+  Object.assign(pleiade.camera,{target:[0,0,0],yaw:Math.PI/2,pitch:-.4});
+  pleiade.setTime(4);
+  nextFrame(now-50);
+  pleiade.state.paused=false;
+  el('fly').onclick();
+  nextFrame(now);
+  const before=pleiade.report().flight;
+  windowEvents.keydown(key('KeyW'));
+  nextFrame(now+125);
+  windowEvents.keyup(key('KeyW'));
+  const after=pleiade.report().flight;
+  return {before,after,eye:uniformWrites.get('uCameraEye'),sky:uniformWrites.get('uSkyObserver')};
+ };
+ const near=launch(origin,bridgeClock+1000);
+ const far=launch({...origin,flightAnchor:farFlightAnchor},bridgeClock+2000);
+ const sameLocalPosition=(left,right)=>assert(left.every((value,index)=>Math.abs(value-right[index])<1e-6));
+ assert.deepEqual(near.before.eye,far.before.eye);
+ sameLocalPosition(near.after.eye,far.after.eye);
+ sameLocalPosition(far.eye,near.eye);
+ sameLocalPosition(far.sky,near.sky);
+ assert.deepEqual(far.before.sector,farFlightAnchor.sector);
+ assert.deepEqual(far.after.sector,['5507000000001','-3','41']);
+ assert.equal(far.after.local[0],-(2**31)+31.625-1/64);
+ assert.deepEqual(JSON.parse(savedWorldJson).flightAnchor,farFlightAnchor);
+ const beforeInvalid=pleiade.report().flight;
+ const storedBeforeInvalid=savedWorldJson,writesBeforeInvalid=worldWrites;
+ for(const flightAnchor of [null,[],{}, {sector:['00','0','0'],local:[0,0,0]},
+  {sector:['9223372036854775808','0','0'],local:[0,0,0]},
+  {sector:['9223372036854775807','0','0'],local:[2**31-1,0,0]},
+  {sector:['0','0','0'],local:[2**31,0,0]},
+  {sector:['0','0','0'],local:[0,'0',0]}]){
+  pleiade.importWorldText(JSON.stringify({...origin,flightAnchor}));
+  assert.deepEqual(pleiade.world.flightAnchor,farFlightAnchor);
+  assert.deepEqual(pleiade.report().flight,beforeInvalid);
+ }
+ assert.equal(savedWorldJson,storedBeforeInvalid);
+ assert.equal(worldWrites,writesBeforeInvalid);
+ pleiade.importWorldText(JSON.stringify(origin));
+ assert.deepEqual(pleiade.report().flight.eye,beforeInvalid.eye);
+ assert.deepEqual(pleiade.report().flight.sector,['0','0','0']);
+ assert.equal(Object.hasOwn(JSON.parse(savedWorldJson),'flightAnchor'),false);
+ windowEvents.keydown(key('Escape'));
+ pleiade.render();
+ assert.equal(pleiade.report().flight,null);
+ assert.deepEqual(uniformWrites.get('uCameraEye'),[0,350,0]);
+ console.log('PASS: import, persistence, real flight controls across a sector, local camera and cloud uniforms, and rollback of invalid anchors. Mock only.');
+}

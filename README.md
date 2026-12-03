@@ -61,6 +61,14 @@ PLEIADE_ANDROID_MOCK=1 node tests/runtime_check.mjs
 
 En **Ajustes → Cielo y mundo → Volar por la escena**, la cámara toma la posición y dirección actuales. Mantén **WASD** para desplazarte y **E/Q** para subir o bajar. Arrastra para mirar. En pantalla táctil se pueden mantener pulsados los controles de movimiento y arrastrar la vista con otro dedo. **Salir del vuelo** o Esc recupera la cámara anterior.
 
+Desde `0.000.00.054`, el archivo de mundo v1 admite un ancla de vuelo opcional. Para colocar la escena en otro sector, añade este campo al JSON exportado y vuelve a importarlo.
+
+```json
+{ "flightAnchor": { "sector": ["5507000000000", "0", "0"], "local": [2147483647.984375, 0, 0] } }
+```
+
+Las tres coordenadas de sector se escriben como cadenas decimales que representan enteros de 64 bits con signo. Cada sector abarca 2³² m por eje. Los desplazamientos están en metros, desde −2³¹ inclusive hasta 2³¹ exclusivo. Los extremos de la cuadrícula reservan margen para la zona de vuelo. **Guardar informe** incluye `flight.sector`, `flight.local` y el ojo en metros relativos a la escena mientras estás volando. Los mundos anteriores usan el origen. El ancla ubica la escena en la cuadrícula y el vuelo se mantiene en su parcela y atmósfera local.
+
 La cámara mantiene margen sobre el terreno y el agua. Puedes despegar desde las escenas locales y ascender hasta 6 km sobre el nivel de referencia, por encima de las dos capas de nubes. El recorrido conserva los límites horizontales de las escenas de prueba.
 
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.

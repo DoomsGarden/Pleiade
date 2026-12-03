@@ -1,13 +1,14 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,setMoonPeriod} from './celestial.js?v=0.000.00.048';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,setMoonPeriod} from './celestial.js?v=0.000.00.054';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.053';
+import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.053';
+const VERSION='0.000.00.054';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -31,11 +32,11 @@ const math={
 let gl,programs={},meshes=new Map(),groups=[],materialTextures=[],targets=[],sceneFbo,shadowFbo,shadowTexture,visibilityTexture,shadowSize=1024,emptyVAO,sceneData,manifest,shadowDirty=true,frameRequest=0,lastFrame=0,lastTime=0,statTime=0,statFrames=0,capturePending=false,toastTimer;
 let world=generateWorld(),starTexture,skyFrame,skyRunning=false,skyView=false,flightAltitude=2,opticalFov=62,cloudAmount=0,turbidity=.3,lastSaved=0;
 let surfaceLightColor,surfaceAmbient;
+let flight=null,gesture=null,flightAnchor=readFlightAnchor();
 try{const saved=localStorage.getItem('pleiade-world-v1');if(saved)restoreWorldSettings(JSON.parse(saved));}catch{}
 let cloudTexture,cloudFbo,cloudWidth=0,cloudKey='',cloudOrigin=[],cloudBuiltAt=0,cloudBuilds=0,cloudReuse=true;
 const flightKeys=new Set(), flightButtons=new Map(), pointers=new Map();
 const flightCommands=['forward','back','left','right','rise','sink'];
-let flight=null,gesture=null;
 let camera={target:[-1,0,-2],yaw:.8,pitch:.32,distance:15};
 let activeBiome, drawAnchor, layoutRevision=0, drawnRevision=-1, drawnSignature=0, submittedTriangles=0, needleBundles=0, foliageBundles=0;
 let watershed,shoreBaseObjects,shoreObjects,shoreBridge,bridgeBoxGeometry,bridgeStyle='timber',waterFbo,waterDepth,glassGroup;
@@ -477,15 +478,15 @@ function beginFlight(){
  const yaw=fromInspection?camera.yaw:Math.atan2(forward[0],forward[2]);
  const pitch=fromInspection?camera.pitch:Math.atan2(forward[1],Math.hypot(forward[0],forward[2]));
  clearPointerState();
- flight={eye:[...eye],yaw,pitch,
+ const start=fly(eye,yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,inHall()?hallCeiling:ceiling);
+ flight={position:flightAnchor.translated(start),yaw,pitch,
   previousView:{skyView,underwater:state.underwater}};
  state.underwater=false;$('dive').textContent='Mirar bajo el agua';skyView=false;
- flight.eye=fly(flight.eye,flight.yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,inHall()?hallCeiling:ceiling);
  // The starting altitude can jump across layers even when the frame clock is paused.
  cloudBuiltAt=-Infinity;
  $('flight-controls').hidden=false;$('orbit-controls').hidden=true;
  $('fly').setAttribute('aria-pressed','true');
- $('flight-height').textContent=Math.round(flight.eye[1])+' m';
+ $('flight-height').textContent=Math.round(start[1])+' m';
 }
 function flightEdge(){
  return inHall()?hallBounds:state.scene==='biomes'?43:state.scene==='shore'?45:15;
@@ -501,8 +502,11 @@ function advanceFlight(dt){
  const touch=[...flightButtons.values()];
  const held=command=>flightKeys.has(command)||touch.includes(command);
  const axis=(positive,negative)=>Number(held(positive))-Number(held(negative));
- flight.eye=fly(flight.eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,inHall()?hallCeiling:ceiling);
- const text=Math.round(flight.eye[1])+' m';
+ const eye=flight.position.relativeTo(flightAnchor);
+ const next=fly(eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,inHall()?hallCeiling:ceiling);
+ const movement=math.sub(next,eye);
+ if(movement.some(value=>value!==0))flight.position=flight.position.translated(movement);
+ const text=Math.round(next[1])+' m';
  if($('flight-height').textContent!==text)$('flight-height').textContent=text;
 }
 function projectedFrame(eye,v,atmospheric=false){
@@ -521,7 +525,7 @@ function atmosphericFrame(eye,yaw,pitch){
  return projectedFrame(eye,view,true);
 }
 function cameraFrame(){
- if(flight)return atmosphericFrame(flight.eye,flight.yaw,flight.pitch);
+ if(flight)return atmosphericFrame(flight.position.relativeTo(flightAnchor),flight.yaw,flight.pitch);
  if(state.underwater&&state.scene==='shore'){
   const z=state.waterMode==='falls'?-7:-6;
   const eye=[state.waterMode==='lake'?-11:channel(z),waterBase(state.waterMode,z)-.43,z];
@@ -618,6 +622,9 @@ function syncCelestialControls(){
 }
 function restoreWorldSettings(w){
  const {climate:settings,...sky}=validateWorld(w);
+ const anchor=readFlightAnchor(sky.flightAnchor);
+ if(flight)flight.position=anchor.translated(flight.position.relativeTo(flightAnchor));
+ flightAnchor=anchor;
  world=sky;
  if(settings){
   cloudAmount=settings.cloudAmount;
@@ -729,7 +736,12 @@ function download(blob,name){
  setTimeout(()=>URL.revokeObjectURL(url),30000);
  toast('Descarga solicitada: '+name);
 }
-function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude,opticalFov,turbidity},camera,flight:flight?{eye:[...flight.eye],yaw:flight.yaw,pitch:flight.pitch,depthRange:flightLimits(flight.eye[1])}:null,capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
+function flightReport(){
+ if(!flight)return null;
+ const eye=flight.position.relativeTo(flightAnchor);
+ return {eye,yaw:flight.yaw,pitch:flight.pitch,depthRange:flightLimits(eye[1]),...flight.position.toJSON()};
+}
+function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude,opticalFov,turbidity},camera,flight:flightReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
  const view=flight||camera;
  const atmospheric=flight!==null||skyView;
