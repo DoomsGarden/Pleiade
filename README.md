@@ -65,7 +65,7 @@ En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección
 
 Bajo el puente romano o gótico, **E** o **Subir** detiene el ascenso antes de tocar la cara interior del arco. Puedes avanzar por el vano a baja altura.
 
-Con los materiales activos puedes acercarte para comparar la madera y la piedra. La veta sigue las vigas, los postes y las tablas de cada tramo. Las juntas de los muros siguen hiladas y las dovelas se orientan con el arco. El romano tiene arco de medio punto y sillares más anchos. El gótico tiene arco apuntado, hiladas más bajas y tajamares que sobresalen de los estribos.
+Con los materiales activos puedes acercarte para comparar la madera y la piedra. La veta sigue las vigas, los postes y las tablas de cada tramo. Las juntas de los muros siguen hiladas y las dovelas se orientan con el arco. El romano tiene un arco rebajado de un solo centro y sillares más anchos. El gótico tiene un arco apuntado rebajado de dos centros, hiladas más bajas y tajamares que sobresalen de los estribos. Ambos ajustan el vano a la anchura del cauce y aprovechan el relieve para acortar los accesos.
 
 ## Regenerar materiales y escenas
 

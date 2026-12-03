@@ -420,40 +420,61 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
 function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style){
     const gothic=style==='gothic';
     const bond=gothic?2:1;
-    const halfOpening=5.14;
-    const centerOffset=gothic?halfOpening*.36:0;
-    const radius=halfOpening+centerOffset;
-    const ringThickness=.43;
-    const footEnd=halfOpening+.92;
+    const ringThickness=.30;
     const deckWidth=2.96;
     const sideWall=deckWidth/2;
+    const lanes=[-sideWall,0,sideWall];
+    const footingLanes=[-sideWall,-sideWall/2,0,sideWall/2,sideWall];
+    const bankOffset=(u,v)=>{
+        const [x,,z]=point(u,0,v);
+        return Math.abs(x-channel(z))-channelWaterExtent(z,mode);
+    };
+    // Fit the inner faces to the local water envelope across the whole bridge
+    // width. A round-up to the next 5 cm preserves the bank margin.
+    const dryOpening=u=>[-u,u].every(side=>footingLanes.every(v=>bankOffset(side,v)>.14));
+    let wet=0,dry=8;
+    if(!dryOpening(dry))return null;
+    for(let i=0;i<16;i++){
+        const middle=(wet+dry)/2;
+        if(dryOpening(middle))dry=middle;
+        else wet=middle;
+    }
+    const halfOpening=Math.ceil(dry*20)/20;
+    const footEnd=halfOpening+.82;
     const designWater=Math.max(...[-footEnd,footEnd].flatMap(u=>[-sideWall,sideWall].map(v=>
         waterBase(mode,point(u,0,v)[2]))))+crest+floodRise;
     const supports=[-1,1].map(side=>{
         const u=side*(halfOpening+footEnd)/2;
         const samples=Array.from({length:5},(_,i)=>side*(halfOpening+(footEnd-halfOpening)*i/4))
-            .flatMap(along=>[-sideWall,-sideWall/2,0,sideWall/2,sideWall].map(v=>{
-                const [x,,z]=point(along,0,v);
-                return {height:surface(along,v),offset:Math.abs(x-channel(z))-channelWaterExtent(z,mode)};
-            }));
+            .flatMap(along=>footingLanes.map(v=>({height:surface(along,v),offset:bankOffset(along,v)})));
         const ground=Math.min(...samples.map(sample=>sample.height));
         return {side,u,ground,bottom:ground-.22,high:Math.max(...samples.map(sample=>sample.height)),
             waterOffset:Math.min(...samples.map(sample=>sample.offset))};
     });
     if(supports.some(support=>support.waterOffset<=.14))return null;
 
-    const springY=Math.max(designWater+.18,...supports.map(support=>support.high+.08));
-    const archRise=centerOffset?Math.sqrt(radius*radius-centerOffset*centerOffset):radius;
-    const deckY=springY+archRise+ringThickness+.38;
-    const deckAt=u=>deckY-.115*(Math.hypot(u,.58)-.58);
+    const bankSpring=Math.max(...supports.map(support=>support.high+.025));
+    const floodSpring=designWater+.18;
+    const springY=Math.max(bankSpring,floodSpring);
+    const archRise=halfOpening*(gothic?.30:.24);
+    // Circle centres sit below the springing line. Moving the centres apart
+    // for the Gothic arch preserves a pointed crown while keeping a low rise.
+    const centerOffset=gothic?halfOpening*1.25:0;
+    const centerDepth=(halfOpening**2+2*halfOpening*centerOffset-archRise**2)/(2*archRise);
+    const centerY=springY-centerDepth;
+    const radius=Math.hypot(halfOpening+centerOffset,centerDepth);
+    const springAngle=Math.atan2(centerDepth,halfOpening+centerOffset);
+    const deckY=springY+archRise+ringThickness+.16;
+    const deckAt=u=>deckY-(gothic?.075:.055)*(Math.hypot(u,.58)-.58);
     const approaches=[];
     const ramps=[];
-    const lanes=[-sideWall,0,sideWall];
     const rampGrade=.24-1e-6;
+    // A configured flood that lifts the arch can require longer approaches.
+    const maximumApproach=floodSpring>bankSpring?44:17;
     for(const side of [-1,1]){
         let chosen;
         const inner=side*footEnd;
-        for(let end=25;end<=44;end+=.75){
+        for(let end=footEnd+2.25;end<=maximumApproach;end+=.25){
             const outer=side*end;
             const length=end-footEnd;
             const samples=Math.ceil(length/1.1);
@@ -463,12 +484,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
                 return {u,bottom:Math.min(...ground)-.18,ground};
             });
             const entrance=sections[samples];
-            // A landing is far beyond the modelled flood section. Fit it to
-            // the dry bank even when its terrain is lower than the river.
-            const waterOffset=Math.min(...lanes.map(v=>{
-                const [x,,z]=point(outer,0,v);
-                return Math.abs(x-channel(z))-channelWaterExtent(z,mode);
-            }));
+            const waterOffset=Math.min(...lanes.map(v=>bankOffset(outer,v)));
             if(waterOffset<=.14)continue;
             const innerY=deckAt(inner);
             const heights=entrance.ground.map(y=>y+.025);
@@ -558,12 +574,13 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
 
     function archPoint(angle,radialOffset,v){
         const r=radius+radialOffset;
-        if(!centerOffset)return [-r*Math.cos(angle),springY+r*Math.sin(angle),v];
-        // The two circular arcs have opposite centres and meet at u=0.
         const apexAngle=Math.PI/2;
-        const halfAngle=Math.min(angle,Math.PI-angle)*Math.acos(centerOffset/r)/apexAngle;
-        const u=angle===apexAngle?0:(angle<apexAngle?-1:1)*(r*Math.cos(halfAngle)-centerOffset);
-        return [u,springY+r*Math.sin(halfAngle),v];
+        const side=angle<apexAngle?-1:1;
+        const progress=Math.min(angle,Math.PI-angle)/apexAngle;
+        if(progress===0&&radialOffset===0)return [side*halfOpening,springY,v];
+        const theta=springAngle+progress*(Math.acos(centerOffset/r)-springAngle);
+        const u=angle===apexAngle?0:side*(r*Math.cos(theta)-centerOffset);
+        return [u,centerY+r*Math.sin(theta),v];
     }
 
     const barrel=[];
@@ -587,7 +604,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
     // Small radial joints expose its darker backing across the two façades.
     mesh(71,gothic?[.82,.81,.76]:[.94,.865,.75],31,(face)=>{
         const stones=gothic?23:19,angleStep=Math.PI/stones;
-        const arcMetres=radius*(gothic?Math.acos(centerOffset/radius)/(Math.PI/2):1);
+        const arcMetres=radius*(Math.acos(centerOffset/radius)-springAngle)/(Math.PI/2);
         const inner=.024;
         function archFace(corners,uv,reverse){
             face(reverse?corners.reverse():corners,false,reverse?uv.reverse():uv);
@@ -653,6 +670,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
     const [left,right]=ramps;
     return {objects,meshes,accessSurfaces,style,focus:point(0,springY+archRise*.48),center,axis,span:halfOpening*2,width:deckWidth,
         deckProfile:barrel,
-        deckY,designWater,clearance:springY-designWater,floodRise,supports,approaches,arch:{radius,springY},
+        deckY,designWater,clearance:springY-designWater,floodRise,supports,approaches,
+        arch:{radius,springY,centerY,centerOffset,rise:archRise},
         footprint:{minU:left[0].u,maxU:right.at(-1).u,halfWidth:sideWall+.045}};
 }

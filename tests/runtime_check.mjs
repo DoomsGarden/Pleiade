@@ -379,6 +379,15 @@ for(const mode of ['river','falls']){
    assert.deepEqual(stone.center,bridge.center);
    assert.deepEqual(stone.axis,bridge.axis);
    assert(stone.clearance>0&&stone.designWater>=bridge.designWater);
+   assert(stone.footprint.maxU-stone.footprint.minU<=34,'masonry approaches stay within 34 m');
+   assert(stone.deckY-waterBase(mode,stone.center[1])<=3,'masonry deck stays within 3 m of the water');
+   assert(stone.span>2*channelWaterExtent(stone.center[1],mode)&&stone.span<10,
+    'the opening fits the local water envelope');
+   const floodRise=1.30;
+   const raised=createRiverBridge(mode,bed,geometry.meshIds,{style:stone.style,floodRise});
+   assert(raised&&raised.arch.springY>stone.arch.springY,'a higher flood lifts the arch');
+   assert(raised.arch.springY>=raised.designWater+.18&&raised.approaches.every(({grade})=>grade<=.24),
+    'a raised arch retains flood clearance and usable approaches');
    for(const support of stone.supports){
     const [x,,z]=support.center;
     assert(support.waterOffset>.14&&support.ground>stone.designWater,'the stone abutments sit on dry banks');
@@ -404,7 +413,8 @@ for(const mode of ['river','falls']){
    }
    for(const aspect of [390/844,16/9])checkCrossingFit(stone,bed,aspect);
   }
-  assert.equal(roman.span,2*roman.arch.radius);
+  assert(roman.arch.radius>roman.span/2,'the Roman arch is a low segment of a circle');
+  assert.equal(roman.arch.centerOffset,0,'the segmentary arch uses one circle');
   assert.equal(gothic.span,roman.span);
   assert.equal(gothic.width,roman.width);
   assert.equal(gothic.arch.springY,roman.arch.springY);
@@ -415,11 +425,17 @@ for(const mode of ['river','falls']){
   assert(tipRadius[10]>gothic.width+.8,'cutwaters visibly project from both façades');
   const profile=gothic.deckProfile,peak=Math.floor(profile.length/2);
   assert.equal(profile[peak].u,0,'the pointed arch meets at the centre');
-  assert(profile[peak].bottom>roman.deckProfile[peak].bottom+1,'the Gothic crown is visibly higher');
-  const offset=gothic.arch.radius-gothic.span/2;
-  for(const {u,bottom} of profile){
-   const radius=Math.hypot(Math.abs(u)+offset,bottom-gothic.arch.springY);
-   assert(Math.abs(radius-gothic.arch.radius)<1e-8,'each half traces its own circle');
+  assert(profile[peak].bottom>roman.deckProfile[peak].bottom+.2,'the Gothic crown is higher');
+  assert(gothic.arch.centerOffset>0&&gothic.arch.centerY<gothic.arch.springY,'the pointed arch uses separate low centres');
+  for(const bridge of [roman,gothic]){
+   for(const {u,bottom} of bridge.deckProfile){
+    const radius=Math.hypot(Math.abs(u)+bridge.arch.centerOffset,bottom-bridge.arch.centerY);
+    assert(Math.abs(radius-bridge.arch.radius)<1e-8,'the rendered intrados follows its circles');
+   }
+   const [left,right]=[bridge.deckProfile[0],bridge.deckProfile.at(-1)];
+   assert.equal(left.bottom,bridge.arch.springY);
+   assert.equal(right.bottom,bridge.arch.springY);
+   assert.equal(right.u-left.u,bridge.span);
   }
   for(const neighbour of [profile[peak-1],profile[peak+1]]){
    const apex=profile[peak],u=neighbour.u/2;
@@ -878,14 +894,17 @@ closeTo(bridgeEye()[1],slopeY+flightClearance,'touch stops above the sloped ston
 
 const [ax,az]=romanBridge.axis;
 const acrossYaw=Math.atan2(az,-ax);
-const under=bridgePoint(romanBridge,0,4,romanBridge.width/2+.3);
+const centerKnot=bridge=>bridge.deckProfile[Math.floor(bridge.deckProfile.length/2)];
+const romanCeiling=centerKnot(romanBridge).bottom-flightClearance;
+const underHeight=(2+romanCeiling)/2;
+const under=bridgePoint(romanBridge,0,underHeight,romanBridge.width/2+.3);
 launchAt(under,acrossYaw);
 windowEvents.keydown(key('KeyW'));
 bridgeFrames(2);
 windowEvents.keyup(key('KeyW'));
 closeTo(bridgeEye()[1],under[1],'level flight can pass beneath the roman arch');
 assert(bridgeEye()[2]<romanBridge.center[1]-romanBridge.width/2);
-launchAt(bridgePoint(romanBridge,0,4),acrossYaw);
+launchAt(bridgePoint(romanBridge,0,underHeight),acrossYaw);
 windowEvents.keydown(key('KeyQ'));
 bridgeFrames(4);
 windowEvents.keyup(key('KeyQ'));
@@ -915,9 +934,7 @@ assert(throughStone>romanBridge.deckY&&throughStone<romanBridge.deckY+flightClea
 closeTo(romanSweep(-1),throughStone,'the swept stone profile is symmetric in both crossing directions');
 console.log('PASS: bridge deck descent, held Q, touch, arch clearance, diagonal sweep and deck boundaries.');
 
-const centerKnot=bridge=>bridge.deckProfile[Math.floor(bridge.deckProfile.length/2)];
-const romanCeiling=centerKnot(romanBridge).bottom-flightClearance;
-launchAt(bridgePoint(romanBridge,0,romanCeiling-2),0);
+launchAt(bridgePoint(romanBridge,0,underHeight),0);
 windowEvents.keydown(key('KeyE'));
 bridgeFrames(8);
 closeTo(bridgeEye()[1],romanCeiling,'E stops under the roman intrados');
@@ -926,7 +943,7 @@ bridgeFrames(3);
 assert.deepEqual(bridgeEye(),romanRest,'held E stays under the arch');
 windowEvents.keyup(key('KeyE'));
 
-launchAt(bridgePoint(romanBridge,0,romanCeiling-1.4,romanBridge.width/2+.3),acrossYaw);
+launchAt(bridgePoint(romanBridge,0,underHeight,romanBridge.width/2+.3),acrossYaw);
 windowEvents.keydown(key('KeyW'));windowEvents.keydown(key('KeyE'));
 bridgeFrames();
 windowEvents.keyup(key('KeyW'));windowEvents.keyup(key('KeyE'));
@@ -1064,8 +1081,8 @@ for(const mode of ['river','falls']){
  for(const style of ['timber','roman','gothic']){
   selectBridge(style);
   const bridge=createRiverBridge(mode,bed,geometry.meshIds,{style,boxGeometry});
-  for(const side of [-1,1]){
-   const position=bridgePoint(bridge,side*(style==='timber'?7.21:9.02),18,.31);
+  for(const {side,inner,outer} of bridge.approaches){
+   const position=[(inner[0]+outer[0])*.5-.31*bridge.axis[1],18,(inner[2]+outer[2])*.5+.31*bridge.axis[0]];
    const [x,,z]=position,top=bridgeTopAt(bridge,x,z);
    assert(top>bed.height(x,z)+.1,'fixture selects a visibly raised approach triangle');
    launchAt(position,0);
