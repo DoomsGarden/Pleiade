@@ -1,3 +1,11 @@
+# Candidato 0.000.00.051 — escala de cruces, almacenes y exploradores
+
+- Los puentes de piedra adaptan el vano a la anchura del cauce y acortan sus accesos según el relieve. El puente romano usa un arco rebajado y el gótico conserva su perfil apuntado.
+- En **Edificación** se pueden comparar almacenes de dos, tres y cuatro crujías, generados con las mismas piezas de entramado y cubierta.
+- La demo nativa comparte la geometría del explorador entre los personajes del mundo, los exploradores de estrategia y el jugador al cambiar a la cámara estratégica.
+
+---
+
 # Versión de prueba 0.000.00.050 — veta, sillería y tajamares
 
 - En Río y Cascada, las tablas, vigas y postes orientan la veta según el eje de cada pieza, también en las rampas inclinadas.
