@@ -61,7 +61,7 @@ Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de
 
 En la inspección elevada, separa o junta los dedos, usa la rueda o pulsa **+** y **−** para ajustar el campo de visión. Desliza ambos dedos juntos para mover la vista.
 
-En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección superior al puente. Al volar y bajar con **Q** o **Bajar**, la cámara se detiene sobre el tablero central. El vano del puente romano sigue abierto al vuelo.
+En **Río** o **Cascada**, pulsa **Ver cruce** y elige una altura de inspección superior al puente. Al volar y bajar con **Q** o **Bajar**, la cámara se detiene sobre el tablero central y los accesos. Los vanos romano y gótico siguen abiertos al vuelo a baja altura.
 
 Bajo el puente romano o gótico, **E** o **Subir** detiene el ascenso antes de tocar la cara interior del arco. Puedes avanzar por el vano a baja altura.
 

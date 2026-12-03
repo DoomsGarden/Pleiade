@@ -1013,3 +1013,63 @@ zoomWheel(100);
 assert.equal(opticalFov(),62,'the underwater view takes precedence over inspection zoom');
 closeTo(pleiade.camera.distance,diveDistance*.83*Math.exp(.1),'underwater zoom inputs follow the existing distance path');
 console.log('PASS: inspection lens buttons, wheel, pinch and pan, optical limits and slider, orbit, flight and underwater routing.');
+
+const bridgeBoxIndex=await fs.readFile(new URL(`../dist/assets/mesh-${geometry.meshIds.box}.ibo`,import.meta.url));
+const boxGeometry={vertices:bridgeBoxVertices,stride:bridgeBoxStride,
+ indices:Uint32Array.from({length:bridgeBoxIndex.length/4},(_,i)=>bridgeBoxIndex.readUInt32LE(i*4))};
+function bridgeTopAt(bridge,x,z){
+ let height=-Infinity;
+ for(const {mesh,instance:m} of bridge.objects){
+  if(![geometry.meshIds.box,70,73,74].includes(mesh))continue;
+  const data=bridge.meshes?.find(part=>part.id===mesh)??boxGeometry;
+  const {vertices,indices}=data,stride=data.stride??8;
+  const point=index=>{
+   const i=index*stride,a=vertices[i],b=vertices[i+1],c=vertices[i+2];
+   return [m[12]+m[0]*a+m[4]*b+m[8]*c,m[13]+m[1]*a+m[5]*b+m[9]*c,m[14]+m[2]*a+m[6]*b+m[10]*c];
+  };
+  for(let i=0;i<indices.length;i+=3){
+   const [a,b,c]=[point(indices[i]),point(indices[i+1]),point(indices[i+2])];
+   const bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-10)continue;
+   const dx=x-a[0],dz=z-a[2],u=(dx*cz-dz*cx)/det,v=(bx*dz-bz*dx)/det;
+   if(u>=0&&v>=0&&u+v<=1)height=Math.max(height,a[1]+(b[1]-a[1])*u+(c[1]-a[1])*v);
+  }
+ }
+ return height;
+}
+for(const mode of ['river','falls']){
+ pleiade.setWaterMode(mode);
+ const bed=createWatershed(mode,pleiade.world.seed);
+ for(const style of ['timber','roman','gothic']){
+  selectBridge(style);
+  const bridge=createRiverBridge(mode,bed,geometry.meshIds,{style,boxGeometry});
+  for(const side of [-1,1]){
+   const position=bridgePoint(bridge,side*(style==='timber'?7.21:9.02),18,.31);
+   const [x,,z]=position,top=bridgeTopAt(bridge,x,z);
+   assert(top>bed.height(x,z)+.1,'fixture selects a visibly raised approach triangle');
+   launchAt(position,0);
+   if(side<0)windowEvents.keydown(key('KeyQ'));
+   else sink.onpointerdown({button:0,pointerId:61});
+   bridgeFrames(10);
+   if(side<0)windowEvents.keyup(key('KeyQ'));
+   else sink.onpointerup({pointerId:61});
+   closeTo(bridgeEye()[1],top+flightClearance,`${mode} ${style} approach stops at its rendered surface`);
+  }
+  const deckU=bridge.span/2-.10,approachU=bridge.span/2+.65;
+  const topAt=u=>{
+   const [x,,z]=bridgePoint(bridge,u,0,.31);
+   return bridgeTopAt(bridge,x,z);
+  };
+  const deckTop=topAt(deckU),approachTop=topAt(approachU);
+  const fromAbove=bridgePoint(bridge,approachU,approachTop+.8,.31);
+  const toDeck=bridgePoint(bridge,deckU,deckTop-.2,.31);
+  const jointFloor=bridgeDescentFloor(bridge,fromAbove,toDeck,flightClearance);
+  closeTo(jointFloor,deckTop+flightClearance,
+   `${mode} ${style} diagonal descent keeps clearance across the joint (${jointFloor} vs ${deckTop+flightClearance})`);
+  const below=bridgePoint(bridge,deckU,Math.min(deckTop,approachTop)-.15,.31);
+  const outward=bridgePoint(bridge,approachU,below[1]-.10,.31);
+  assert.equal(bridgeDescentFloor(bridge,below,outward,flightClearance),-Infinity,
+   'descending below a connected joint does not lift the camera');
+ }
+}
+console.log('PASS: both rendered approaches on all three bridges, diagonal deck joints and descent from below.');

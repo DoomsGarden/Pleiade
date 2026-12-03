@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.049 — descenso sobre los accesos de los puentes
+
+- En Río y Cascada, al descender en vuelo la cámara se detiene sobre los accesos de la pasarela de madera y de los puentes romano y gótico. Los vanos de piedra siguen abiertos al vuelo a baja altura.
+
+---
+
 # Versión de prueba 0.000.00.048 — periodo orbital del satélite
 
 - **Cielo y mundo** permite cambiar el periodo orbital del satélite entre 2 y 1.000 días del mundo. El satélite conserva su posición al confirmar el valor. El ajuste se guarda con el mundo.

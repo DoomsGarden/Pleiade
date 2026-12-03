@@ -4,9 +4,9 @@ import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,chann
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
-import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.047';
+import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.049';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.048';
+const VERSION='0.000.00.049';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -37,7 +37,7 @@ const flightCommands=['forward','back','left','right','rise','sink'];
 let flight=null,gesture=null;
 let camera={target:[-1,0,-2],yaw:.8,pitch:.32,distance:15};
 let activeBiome, drawAnchor, layoutRevision=0, drawnRevision=-1, drawnSignature=0, submittedTriangles=0, needleBundles=0, foliageBundles=0;
-let watershed,shoreBaseObjects,shoreObjects,shoreBridge,bridgeStyle='timber',waterFbo,waterDepth,glassGroup;
+let watershed,shoreBaseObjects,shoreObjects,shoreBridge,bridgeBoxGeometry,bridgeStyle='timber',waterFbo,waterDepth,glassGroup;
 let climate=climateAt('summer','clear',0),leafStep=16,detached=null,lastDetachedAge=0;
 let windCasters=false,shadowWindStep=-1,shadowWind=0;
 const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja'};
@@ -83,6 +83,7 @@ async function loadMesh(item){
  const [vertices,indices]=await Promise.all([fetchData(`assets/mesh-${item.id}.vbo`,'buffer'),fetchData(`assets/mesh-${item.id}.ibo`,'buffer')]);
  const stride=sceneData.vertexStride??24;
  makeMesh(item,vertices,indices,stride);
+ if(item.id===sceneData.meshIds.box)bridgeBoxGeometry={vertices:new Float32Array(vertices),indices:new Uint32Array(indices),stride:stride/4};
  if(item.id===sceneData.meshIds.rock){
   const data=new Float32Array(vertices);
   let minY=Infinity,maxY=-Infinity;
@@ -198,7 +199,7 @@ function syncBridgeControls(){
 }
 function regenerateBridge(){
  for(const mesh of shoreBridge?.meshes??[])deleteMesh(mesh.id);
- shoreBridge=createRiverBridge(state.waterMode,watershed,sceneData.meshIds,{style:bridgeStyle});
+ shoreBridge=createRiverBridge(state.waterMode,watershed,sceneData.meshIds,{style:bridgeStyle,boxGeometry:bridgeBoxGeometry});
  for(const mesh of shoreBridge?.meshes??[])makeMesh({id:mesh.id,indices:mesh.indices.length},mesh.vertices,mesh.indices,32);
  shoreObjects=[...shoreBaseObjects];
  addShorePlants();
@@ -824,7 +825,7 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
  programs.water=program(shaders.waterVertex,shaders.depthOnly);programs.glass=program(shaders.geometry,shaders.glass);
  programs.weather=program(shaders.weatherVertex,shaders.weather);
  const populations=[sceneData.shore,sceneData.building,...Object.values(sceneData.buildingForms),sceneData.snowCabin,...Object.values(sceneData.plants)];
- const needed=new Set(populations.flat().filter(o=>o.visible!==false).map(o=>o.mesh));needed.add(sceneData.meshIds.rock);needed.add(sceneData.meshIds.vine);
+ const needed=new Set(populations.flat().filter(o=>o.visible!==false).map(o=>o.mesh));needed.add(sceneData.meshIds.rock);needed.add(sceneData.meshIds.vine);needed.add(sceneData.meshIds.box);
  for(const mesh of sceneData.meshes)if(needed.has(mesh.id)){
   if(mesh.far!==undefined)needed.add(mesh.far);
   if(mesh.mid!==undefined)needed.add(mesh.mid);

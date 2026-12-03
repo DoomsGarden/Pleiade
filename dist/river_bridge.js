@@ -123,6 +123,12 @@ export function bridgeOverview(bridge,aspect,opticalFov,surfaceAt){
 }
 
 export function bridgeDescentFloor(bridge,from,to,clearance){
+    const sections=accessSections(bridge.accessSurfaces,from,to);
+    if(sections.length){
+        bridgeVerticalLimit(bridge,from,to,clearance,'top',1,to[1],sections);
+        const travel=Math.hypot(to[0]-from[0],to[2]-from[2]);
+        return descentFromSections(sections,from[1],to[1],clearance,travel);
+    }
     return bridgeVerticalLimit(bridge,from,to,clearance,'top',1);
 }
 
@@ -133,7 +139,7 @@ export function bridgeAscentCeiling(bridge,from,to,clearance,surfaceAdjustedY=to
 
 // Measure height toward the clear side of the surface. Inverting Y for the
 // intrados lets both directions share the sweep against the mesh profile.
-function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjustedY=to[1]){
+function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjustedY=to[1],sections){
     const {center:[cx,cz],axis:[ax,az],span,width,deckProfile}=bridge;
     const x=from[0]-cx,z=from[2]-cz,dx=to[0]-from[0],dz=to[2]-from[2];
     const u=x*ax+z*az,v=-x*az+z*ax,du=dx*ax+dz*az,dv=-dx*az+dz*ax;
@@ -160,9 +166,11 @@ function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjust
     const yStart=sign*from[1],dy=sign*surfaceAdjustedY-yStart;
     let beforeY=yStart+dy*enter,beforeHeight=profileHeight(u+du*enter);
     // Enter on the side reached by the requested movement before terrain lifts the eye.
-    if(yStart+sign*(to[1]-from[1])*enter<beforeHeight)return -Infinity;
+    if(!sections&&yStart+sign*(to[1]-from[1])*enter<beforeHeight)return -Infinity;
+    let beforeT=enter;
     let limit=-Infinity;
     const visit=(t,height)=>{
+        if(sections)sections.push([beforeT,t,beforeHeight,height]);
         const y=yStart+dy*t;
         const beforeGap=beforeY-beforeHeight-clearance,gap=y-height-clearance;
         if(limit===-Infinity&&Math.min(beforeGap,gap)<=0){
@@ -173,6 +181,7 @@ function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjust
         if(limit!==-Infinity)limit=Math.max(limit,height+clearance);
         beforeHeight=height;
         beforeY=y;
+        beforeT=t;
     };
     if(du!==0){
         const first=du>0?0:deckProfile.length-1,step=du>0?1:-1;
@@ -185,9 +194,93 @@ function bridgeVerticalLimit(bridge,from,to,clearance,surface,sign,surfaceAdjust
     return limit;
 }
 
+// The projected triangle is convex. Clip the horizontal motion against its
+// three barycentric coordinates and keep the linear height on that interval.
+function accessSections(surfaces,from,to){
+    const sections=[];
+    if(!surfaces?.length)return sections;
+    const [x,,z]=from,dx=to[0]-x,dz=to[2]-z,epsilon=1e-8;
+    const left=Math.min(x,to[0])-epsilon,right=Math.max(x,to[0])+epsilon;
+    const near=Math.min(z,to[2])-epsilon,far=Math.max(z,to[2])+epsilon;
+    for(const {bounds,triangles} of surfaces){
+        if(right<bounds[0]||left>bounds[1]||far<bounds[2]||near>bounds[3])continue;
+        for(const {a,b,c,inv} of triangles){
+            const px=x-a[0],pz=z-a[2];
+            const u=(px*c[2]-pz*c[0])*inv,v=(b[0]*pz-b[2]*px)*inv;
+            const du=(dx*c[2]-dz*c[0])*inv,dv=(b[0]*dz-b[2]*dx)*inv;
+            let enter=0,exit=1;
+            for(const [start,delta] of [[u,du],[v,dv],[1-u-v,-du-dv]]){
+                if(delta>0)enter=Math.max(enter,(-epsilon-start)/delta);
+                else if(delta<0)exit=Math.min(exit,(-epsilon-start)/delta);
+                else if(start<-epsilon){enter=Infinity;break;}
+            }
+            if(enter>exit)continue;
+            const height=t=>a[1]+b[1]*(u+du*t)+c[1]*(v+dv*t);
+            sections.push([enter,exit,height(enter),height(exit)]);
+        }
+    }
+    return sections;
+}
+
+function descentFromSections(sections,fromY,toY,clearance,travel){
+    const dy=toY-fromY,epsilon=1e-8;
+    // The Float32 mesh and the analytic central profile can differ slightly
+    // at the same joint. This tolerance only groups adjacent intervals.
+    const jointTolerance=1e-5/Math.max(.01,travel);
+    sections.sort((a,b)=>a[0]-b[0]);
+    let floor=-Infinity;
+    for(let i=0;i<sections.length;){
+        let [start,end,startHeight]=sections[i],j=i+1;
+        while(j<sections.length&&sections[j][0]<=end+jointTolerance){
+            const [enter,exit,height]=sections[j++];
+            end=Math.max(end,exit);
+            if(enter<=start+epsilon)startHeight=Math.max(startHeight,height);
+        }
+        // A covered section is entered from one side. A board bevel or a
+        // triangle seam must not lift a camera travelling below that section.
+        if(fromY+dy*start>=startHeight-epsilon){
+            let contact=Infinity;
+            for(let k=i;k<j;k++){
+                const [enter,exit,first,last]=sections[k];
+                const entry=fromY+dy*enter-first,leaving=fromY+dy*exit-last;
+                if(entry<=clearance)contact=Math.min(contact,enter);
+                else if(leaving<=clearance)contact=Math.min(contact,enter+(exit-enter)*(entry-clearance)/(entry-leaving));
+            }
+            for(let k=i;k<j;k++){
+                const [enter,exit,first,last]=sections[k];
+                if(exit<contact)continue;
+                const fraction=enter>=contact?0:(contact-enter)/(exit-enter);
+                floor=Math.max(floor,first+(last-first)*fraction,last);
+            }
+        }
+        i=j;
+    }
+    return floor+clearance;
+}
+
+function accessSurface(vertices,indices,stride,m){
+    const triangles=[],bounds=[Infinity,-Infinity,Infinity,-Infinity];
+    function point(index){
+        const i=index*stride,x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+        return [m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+    }
+    for(let i=0;i<indices.length;i+=3){
+        const a=point(indices[i]),endB=point(indices[i+1]),endC=point(indices[i+2]);
+        const b=endB.map((value,j)=>value-a[j]),c=endC.map((value,j)=>value-a[j]);
+        const det=b[0]*c[2]-b[2]*c[0];
+        if(det>=-1e-10)continue; // upward-facing triangles
+        triangles.push({a,b,c,inv:1/det});
+        for(const [x,,z] of [a,endB,endC]){
+            bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.max(bounds[1],x);
+            bounds[2]=Math.min(bounds[2],z);bounds[3]=Math.max(bounds[3],z);
+        }
+    }
+    return {triangles,bounds};
+}
+
 // The crossing frame uses the local normal of the river centreline. All
 // geometry and clearance measurements use the same points in that frame.
-export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='timber'}={}){
+export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='timber',boxGeometry}={}){
     if(mode==='lake')return null;
     if(mode!=='river'&&mode!=='falls')throw new RangeError('Tramo sin cauce');
     if(!Number.isFinite(floodRise)||floodRise<0)throw new RangeError('Cota de crecida inválida');
@@ -238,7 +331,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         grade:Math.abs(deckY-e.height)/(halfApproach-halfSpan),ground:e.low,
     }));
     if(approaches.some(a=>a.grade>.24))return null;
-    const objects=[];
+    const objects=[],accessSurfaces=[];
     function box(u,y,v,length,height,depth,tint,pattern=wood,pitch=0){
         const c=Math.cos(pitch),s=Math.sin(pitch);
         const [x,,z]=point(u,y,v);
@@ -289,10 +382,15 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         const [a,ay,b,by]=side<0?[u,height,inside,deckY]:[inside,deckY,u,height];
         const yAt=t=>ay+(by-ay)*t;
         const uAt=t=>a+(b-a)*t;
+        const accessStart=objects.length;
         topBetween(a,ay-.06,b,by-.06,width,.19,beamTint);
         for(let i=0;i<8;i++)
             topBetween(uAt(i/8)+.005,yAt(i/8),uAt((i+1)/8)-.005,yAt((i+1)/8),
                 width,.08,plankTint.map(tint=>tint*(.96+.075*Math.sin(i*2.2+side))));
+        if(boxGeometry){
+            const {vertices,indices,stride}=boxGeometry;
+            for(let i=accessStart;i<objects.length;i++)accessSurfaces.push(accessSurface(vertices,indices,stride,objects[i].instance));
+        }
         // Timber legs join the underside to solid, dry ground wherever the
         // ramp is high enough to span it. Near the landing the beam is buried.
         const normalY=(b-a)/Math.hypot(b-a,by-ay);
@@ -313,7 +411,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
             else topBetween(inside,deckY+.96,end,yEnd+.88,.14,.092,plankTint,v);
         }
     }
-    return {objects,focus:point(0,deckY+.28),center,axis,span:2*halfSpan,width,deckY,designWater,
+    return {objects,accessSurfaces,focus:point(0,deckY+.28),center,axis,span:2*halfSpan,width,deckY,designWater,
         deckProfile:[{u:-halfSpan,top:deckY},{u:halfSpan,top:deckY}],
         clearance:underside-designWater,floodRise,supports,approaches};
 }
@@ -395,17 +493,18 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
         approaches.push(chosen);
     }
 
-    const objects=[],meshes=[];
+    const objects=[],meshes=[],accessSurfaces=[];
     function mesh(id,tint,pattern,draw){
-        const positions=[],normals=[],triangles=[];
-        function face(a,b,c,d){
+        const positions=[],normals=[],triangles=[],accessIndices=[];
+        function face(a,b,c,d,access){
             const ab=b.map((value,i)=>value-a[i]),ac=c.map((value,i)=>value-a[i]);
             const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
             const start=positions.length;
             positions.push(a,b,c,d);normals.push(n,n,n,n);
             triangles.push(start,start+1,start+2,start,start+2,start+3);
+            if(access)accessIndices.push(start,start+1,start+2,start,start+2,start+3);
         }
-        function strip(sections,left,right){
+        function strip(sections,left,right,isAccess){
             const corners=({u,bottom,top})=>{
                 const [topLeft,topRight]=Array.isArray(top)?top:[top,top];
                 return [[u,bottom,left],[u,bottom,right],[u,topLeft,left],[u,topRight,right]];
@@ -414,7 +513,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
             face(al,ar,ap,at);
             for(const section of sections.slice(1)){
                 const [bl,br,bt,bp]=corners(section);
-                face(at,ap,bp,bt);face(al,bl,br,ar);
+                face(at,ap,bp,bt,isAccess?.(at[0],bt[0]));face(al,bl,br,ar);
                 face(ar,br,bp,ap);face(al,at,bt,bl);
                 [al,ar,at,ap]=[bl,br,bt,bp];
             }
@@ -436,12 +535,14 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
             ],i*8);
         }
         meshes.push({id,vertices,indices:new Uint32Array(triangles)});
-        objects.push({mesh:id,instance:[
+        const instance=[
             axis[0]*length,0,axis[1]*length,0,
             0,height,0,0,
             across[0]*depth,0,across[1]*depth,0,
             ...point(...middle),1,...tint,1,.89,0,pattern,0,
-        ]});
+        ];
+        objects.push({mesh:id,instance});
+        if(accessIndices.length)accessSurfaces.push(accessSurface(vertices,accessIndices,8,instance));
     }
 
     function archPoint(angle,radialOffset,v){
@@ -463,7 +564,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
     const body=[{u:-footEnd,bottom:springY,top:deckAt(-footEnd)},...barrel,
         {u:footEnd,bottom:springY,top:deckAt(footEnd)}];
     mesh(70,[.76,.73,.68],stone,(_,strip)=>{
-        strip(body,-sideWall,sideWall);
+        strip(body,-sideWall,sideWall,(start,end)=>end<=-halfOpening||start>=halfOpening);
         for(const support of supports){
             const a=support.side<0?-footEnd:halfOpening,b=support.side<0?-halfOpening:footEnd;
             support.top=springY;
@@ -507,11 +608,12 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
         }
     });
     ramps.forEach((ramp,i)=>mesh(73+i,[.76,.73,.68],stone,(_,strip)=>{
-        strip(ramp.map(section=>({...section,top:section.top.slice(0,2)})),-sideWall,0);
-        strip(ramp.map(section=>({...section,top:section.top.slice(1)})),0,sideWall);
+        const isAccess=()=>true;
+        strip(ramp.map(section=>({...section,top:section.top.slice(0,2)})),-sideWall,0,isAccess);
+        strip(ramp.map(section=>({...section,top:section.top.slice(1)})),0,sideWall,isAccess);
     }));
     const [left,right]=ramps;
-    return {objects,meshes,style,focus:point(0,springY+archRise*.48),center,axis,span:halfOpening*2,width:deckWidth,
+    return {objects,meshes,accessSurfaces,style,focus:point(0,springY+archRise*.48),center,axis,span:halfOpening*2,width:deckWidth,
         deckProfile:barrel,
         deckY,designWater,clearance:springY-designWater,floodRise,supports,approaches,arch:{radius,springY},
         footprint:{minU:left[0].u,maxU:right.at(-1).u,halfWidth:sideWall+.045}};
