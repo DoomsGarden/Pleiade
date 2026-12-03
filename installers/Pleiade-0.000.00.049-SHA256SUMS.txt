@@ -1,0 +1,2 @@
+0f7be14a9f2a8ae832141c3e00f1b35021b726c12dba32f0ac4e1752b702dcae  Pleiade-0.000.00.049.apk
+947d2302a2cbe49dd0f89c0c51efb56c4d8acaad915cb5bf60430468a25e59aa  Pleiade-0.000.00.049-Windows-x64-Setup.exe
