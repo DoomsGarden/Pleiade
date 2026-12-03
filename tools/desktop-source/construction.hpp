@@ -1,6 +1,7 @@
 #pragma once
 #include "shore.hpp"
 #include "building_geometry.hpp"
+#include "test_hall.hpp"
 #include <optional>
 
 namespace pl {
@@ -269,13 +270,17 @@ inline void appendTimberStorehouse(Scene &scene, std::optional<int> modularBays 
     inclined(sill - inset, toe - inset, across, .18f, 2 * rampHalf, stone, SurfaceLayer::Stone);
 }
 
-enum class BuildingForm { Cabin, Stone, Shelter, House, Storehouse };
+enum class BuildingForm { Cabin, Stone, Shelter, House, Storehouse, Hall };
 
 inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin,
                                std::optional<int> storehouseBays=std::nullopt) {
     if (storehouseBays && form != BuildingForm::Storehouse)
         throw std::invalid_argument("The bay count applies to the modular storehouse");
     Scene scene(0, false);
+    if(form==BuildingForm::Hall){
+        appendTestHall(scene);
+        return scene;
+    }
     scene.add(MeshType::ShoreGround, {0, 0, 0}, {1, 1, 1}, {.20f, .17f, .10f}, .93f, 0, 4);
     scene.objects.back().half = {24, 3, 24};
     if(form==BuildingForm::Cabin)appendCabin(scene);

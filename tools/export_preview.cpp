@@ -83,7 +83,17 @@ struct PreviewExporter {
             meta << ",\"storehouse-" << bays << "\":";
             scene(makeBuildingScene(BuildingForm::Storehouse, bays));
         }
-        meta << '}';
+        meta << ",\"hall\":";
+        scene(makeBuildingScene(BuildingForm::Hall));
+        meta << "},\"hallLights\":[";
+        for (size_t i = 0; i < hallLights.size(); ++i) {
+            const auto &light = hallLights[i];
+            if (i) meta << ',';
+            meta << "{\"position\":[" << light.position.x << ',' << light.position.y << ',' << light.position.z
+                 << "],\"radius\":" << light.radius << ",\"color\":[" << light.color.x << ',' << light.color.y
+                 << ',' << light.color.z << "],\"intensity\":" << light.intensity << '}';
+        }
+        meta << ']';
         meta << ",\"meshIds\":{\"rock\":" << int(MeshType::RockDetail) << ",\"box\":" << int(MeshType::BeveledBox)
              << ",\"roof\":" << int(MeshType::Roof) << ",\"vine\":" << int(MeshType::VineStem)
              << ",\"wood\":" << int(MeshType::TreeWood) << ",\"branch\":" << int(MeshType::Branch) << "}";
