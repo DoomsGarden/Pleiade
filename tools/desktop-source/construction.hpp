@@ -1,6 +1,7 @@
 #pragma once
 #include "shore.hpp"
 #include "building_geometry.hpp"
+#include <optional>
 
 namespace pl {
 inline void appendCabin(Scene &scene, bool snowy = false) {
@@ -124,8 +125,16 @@ inline void appendCabin(Scene &scene, bool snowy = false) {
     }
 }
 
-inline void appendTimberStorehouse(Scene &scene) {
-    constexpr float wallX = 3.60f, front = 4.20f, floor = .50f, eave = 3.88f, ridge = 5.66f;
+inline constexpr float storehouseBayLength = 2.80f, storehouseRampLength = 2.82f;
+inline constexpr int storehouseDefaultBays = 3;
+
+inline void appendTimberStorehouse(Scene &scene, std::optional<int> modularBays = std::nullopt) {
+    const int bays = modularBays.value_or(storehouseDefaultBays);
+    if (bays < 2 || bays > 4)
+        throw std::invalid_argument("A modular storehouse requires 2 to 4 bays");
+    const auto bayEdge = [bays](int edge) { return (2 * edge - bays) * (storehouseBayLength * .5f); };
+    const float front = bayEdge(bays), depth = 2 * front;
+    constexpr float wallX = 3.60f, floor = .50f, eave = 3.88f, ridge = 5.66f;
     constexpr float openingHalf = 1.42f, openingTop = 3.30f;
     const V3 timber{.58f, .46f, .36f}, infill{1.00f, .94f, .79f}, stone{.84f, .81f, .75f};
     const V3 roof{.55f, .60f, .60f};
@@ -149,11 +158,17 @@ inline void appendTimberStorehouse(Scene &scene) {
                        (std::abs(x.z) + std::abs(y.z) + std::abs(z.z)) * .5f};
     };
     constexpr float footing = -.56f, plinth = floor - .025f;
-    piece({0, (plinth + footing) * .5f, 0}, {7.56f, plinth - footing, 8.78f}, stone,
+    piece({0, (plinth + footing) * .5f, 0}, {7.56f, plinth - footing, depth + .38f}, stone,
           SurfaceLayer::Masonry);
-    for (int i = 0; i < 20; ++i)
-        piece({-3.42f + .36f * i, floor - .025f, 0}, {.362f, .052f, 8.64f},
-              V3{.80f, .73f, .62f} * (.94f + .07f * std::sin(i * 2.17f)), SurfaceLayer::Timber);
+    const int courses = modularBays ? bays : 1;
+    const float courseDepth = depth / courses;
+    const auto courseCenter = [&](int course) { return -front + (course + .5f) * courseDepth; };
+    for (int course = 0; course < courses; ++course)
+        for (int i = 0; i < 20; ++i)
+            piece({-3.42f + .36f * i, floor - .025f, courseCenter(course)},
+                  {.362f, .052f, courseDepth + .24f},
+                  V3{.80f, .73f, .62f} * (.94f + .07f * std::sin(i * 2.17f + course * 1.67f)),
+                  SurfaceLayer::Timber);
 
     // Framing and infill meet at each bay, leaving one cargo opening down to the floor.
     constexpr float post = .24f, wall = .20f;
@@ -163,14 +178,20 @@ inline void appendTimberStorehouse(Scene &scene) {
     };
     for (float side : {-1.f, 1.f}) {
         const float x = side * wallX;
-        piece({x, floor + body * .5f, 0}, {wall, body, front * 2}, infill, SurfaceLayer::Masonry);
-        piece({x, eave - .08f, 0}, {.28f, .22f, 8.62f}, timber, SurfaceLayer::Timber);
-        piece({x, 1.70f, 0}, {.26f, .18f, 8.48f}, timber, SurfaceLayer::Timber);
-        for (float z : {-front, -1.4f, 1.4f, front})
-            upright(x, z);
-        for (int i = 0; i < 3; ++i) {
-            const float z = -front + 2.8f * i;
-            inclined({x, 1.70f, z}, {x, eave - .08f, z + 2.8f}, {1, 0, 0},
+        for (int course = 0; course < courses; ++course) {
+            const float z = courseCenter(course);
+            piece({x, floor + body * .5f, z}, {wall, body, courseDepth + (modularBays ? .10f : 0)},
+                  infill, SurfaceLayer::Masonry);
+            piece({x, eave - .08f, z}, {.28f, .22f, courseDepth + .22f}, timber, SurfaceLayer::Timber);
+            piece({x, 1.70f, z}, {.26f, .18f, courseDepth + .08f}, timber, SurfaceLayer::Timber);
+        }
+        for (int i = 0; i <= bays; ++i)
+            upright(x, bayEdge(i));
+        for (int i = 0; i < bays; ++i) {
+            const bool reverse = modularBays && (i % 2 != 0);
+            const float from = modularBays ? bayEdge(i + reverse) : -front + storehouseBayLength * i;
+            const float to = modularBays ? bayEdge(i + !reverse) : from + storehouseBayLength;
+            inclined({x, 1.70f, from}, {x, eave - .08f, to}, {1, 0, 0},
                      .17f, .26f, timber, SurfaceLayer::Timber);
         }
         const float jamb = openingHalf + post * .5f;
@@ -200,15 +221,28 @@ inline void appendTimberStorehouse(Scene &scene) {
     // Each slope extends across the ridge so both decks share an overlap beneath the cap.
     for (float side : {-1.f, 1.f}) {
         inclined({-.04f * side, ridge + .02f, 0}, {run * side, overhang, 0},
-                 {0, 0, 1}, .19f, 9.56f, roof, SurfaceLayer::Stone);
-        for (float z : {-4.72f, 4.72f})
+                 {0, 0, 1}, .19f, depth + 1.16f, roof, SurfaceLayer::Stone);
+        for (float z : {-(front + .52f), front + .52f})
             inclined({0, ridge, z}, {run * side, overhang, z}, {0, 0, 1},
                      .24f, .17f, timber, SurfaceLayer::Timber);
     }
-    piece({0, ridge + .09f, 0}, {.28f, .15f, 9.63f}, roof, SurfaceLayer::Stone);
+    piece({0, ridge + .09f, 0}, {.28f, .15f, depth + 1.23f}, roof, SurfaceLayer::Stone);
+    if (modularBays) {
+        for (int i = 1; i < bays; ++i) {
+            const float z = bayEdge(i);
+            piece({0, eave - .08f, z}, {7.46f, .22f, .28f}, timber, SurfaceLayer::Timber);
+            for (float side : {-1.f, 1.f}) {
+                inclined({side * wallX, eave - .94f, z}, {side * (wallX - .88f), eave - .08f, z},
+                         {0, 0, 1}, .19f, .20f, timber, SurfaceLayer::Timber);
+                inclined({0, ridge - .145f, z}, {side * wallX, eave - .145f, z},
+                         {0, 0, 1}, .24f, .19f, timber, SurfaceLayer::Timber);
+            }
+        }
+    }
 
-    constexpr float rampHalf = 1.56f, toeZ = 7.02f;
-    const V3 sill{0, floor, 4.23f};
+    constexpr float rampHalf = 1.56f;
+    const float toeZ = front + storehouseRampLength;
+    const V3 sill{0, floor, front + .03f};
     const V3 toe{0, shoreHeight(-rampHalf, toeZ) - .035f, toeZ};
     const V3 across{-1, 0, 0};
     const V3 inset = cross(across, unit(toe - sill)) * .09f;
@@ -217,12 +251,15 @@ inline void appendTimberStorehouse(Scene &scene) {
 
 enum class BuildingForm { Cabin, Stone, Shelter, House, Storehouse };
 
-inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin) {
+inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin,
+                               std::optional<int> storehouseBays=std::nullopt) {
+    if (storehouseBays && form != BuildingForm::Storehouse)
+        throw std::invalid_argument("The bay count applies to the modular storehouse");
     Scene scene(0, false);
     scene.add(MeshType::ShoreGround, {0, 0, 0}, {1, 1, 1}, {.20f, .17f, .10f}, .93f, 0, 4);
     scene.objects.back().half = {24, 3, 24};
     if(form==BuildingForm::Cabin)appendCabin(scene);
-    else if(form==BuildingForm::Storehouse)appendTimberStorehouse(scene);
+    else if(form==BuildingForm::Storehouse)appendTimberStorehouse(scene, storehouseBays);
     else if(form==BuildingForm::House){
         const V3 lime{.77f,.68f,.51f}, rim{.57f,.56f,.49f};
         auto wall=[&](V3 p,V3 size){
@@ -277,6 +314,7 @@ inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin) {
                   stone?V3{.58f,.60f,.58f}:V3{.65f,.58f,.49f},.90f,0,
                   materialPattern(stone?SurfaceLayer::Stone:SurfaceLayer::Timber));
     }
+    const float storehouseFront = storehouseBays.value_or(storehouseDefaultBays) * (storehouseBayLength * .5f);
     VegetationRandom random(4770);
     for (int i = 0; i < 13; ++i) {
         const float x = random.range(-8, 8), z = random.range(3.5f, 8.6f);
@@ -285,7 +323,8 @@ inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin) {
                   {size, size * random.range(.46f, .79f), size * random.range(.8f, 1.30f)},
                   V3{.94f, .89f, .81f} * random.range(.82f, 1.12f), .85f, 0, materialPattern(SurfaceLayer::Stone));
         if (form == BuildingForm::Storehouse &&
-            ((std::abs(x) < 3.90f && z < 4.75f) || (std::abs(x) < 1.90f && z < 7.40f)))
+            ((std::abs(x) < 3.90f && z < storehouseFront + .55f) ||
+             (std::abs(x) < 1.90f && z < storehouseFront + storehouseRampLength + .38f)))
             scene.objects.pop_back();
     }
     return scene;

@@ -79,6 +79,10 @@ struct PreviewExporter {
         scene(makeBuildingScene(BuildingForm::House));
         meta << ",\"storehouse\":";
         scene(makeBuildingScene(BuildingForm::Storehouse));
+        for (int bays : {2, 3, 4}) {
+            meta << ",\"storehouse-" << bays << "\":";
+            scene(makeBuildingScene(BuildingForm::Storehouse, bays));
+        }
         meta << '}';
         meta << ",\"meshIds\":{\"rock\":" << int(MeshType::RockDetail) << ",\"box\":" << int(MeshType::BeveledBox)
              << ",\"roof\":" << int(MeshType::Roof) << ",\"vine\":" << int(MeshType::VineStem)

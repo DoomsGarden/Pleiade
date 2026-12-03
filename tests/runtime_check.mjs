@@ -508,6 +508,15 @@ for(const form of ['cabin','stone','shelter','house','storehouse']){
  pleiade.setBuildingForm(form);pleiade.render();assert.equal(pleiade.report().glassPanes,form==='cabin'?8:form==='house'?2:0);
  assert.equal(uniformWrites.get('uShoreWaterMode'),-1,'dry scenes bypass the shore snow mask');
 }
+let previousStorageRange=0;
+for(const bays of [2,3,4]){
+ const selector=el('building-form');
+ selector.value='storehouse-'+bays;selector.onchange();pleiade.render();
+ assert.equal(pleiade.state.buildingForm,selector.value);
+ assert.equal(el('scene-title').textContent,'Almacén generado · '+bays+' crujías');
+ assert(pleiade.camera.distance>previousStorageRange,'the framing backs away as bays are added');
+ previousStorageRange=pleiade.camera.distance;
+}
 pleiade.useScene('materials');
 const target=geometry.shore.find(o=>o.section===5&&o.instance[12]>4&&o.instance[13]>2&&o.instance[14]>-8);
 const point=target.instance.slice(12,15),impulse=[1.35,.45,1.4];

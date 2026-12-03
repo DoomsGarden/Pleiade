@@ -17,7 +17,7 @@ target_link_libraries(pleiade-export-preview PRIVATE pleiade-renderer)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(check vegetation player_controller strategy_selection cinematic_camera shadow_stability space_position)
+    foreach(check vegetation player_controller strategy_selection cinematic_camera shadow_stability space_position storehouse)
         add_executable(pleiade-${check}-check tests/${check}_check.cpp)
         target_compile_features(pleiade-${check}-check PRIVATE cxx_std_17)
         add_test(NAME ${check} COMMAND pleiade-${check}-check)

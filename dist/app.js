@@ -40,7 +40,10 @@ let activeBiome, drawAnchor, layoutRevision=0, drawnRevision=-1, drawnSignature=
 let watershed,shoreBaseObjects,shoreObjects,shoreBridge,bridgeBoxGeometry,bridgeStyle='timber',waterFbo,waterDepth,glassGroup;
 let climate=climateAt('summer','clear',0),leafStep=16,detached=null,lastDetachedAge=0;
 let windCasters=false,shadowWindStep=-1,shadowWind=0;
-const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja',storehouse:'El almacén de entramado'};
+const storehouseBays={'storehouse':3,'storehouse-2':2,'storehouse-3':3,'storehouse-4':4};
+const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja',
+ storehouse:'El almacén de entramado','storehouse-2':'Almacén generado · 2 crujías',
+ 'storehouse-3':'Almacén generado · 3 crujías','storehouse-4':'Almacén generado · 4 crujías'};
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
 const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
@@ -391,9 +394,10 @@ function resetCamera(){
   const [x,rise,z,yaw,pitch,distance]=biomes[state.biome].view;
   camera={target:[x,activeBiome.height(x,z)+rise,z],yaw,pitch,distance};
  }else if(state.scene==='building'){
-  if(state.buildingForm==='storehouse'){
+  const bays=storehouseBays[state.buildingForm];
+  if(bays){
    const portrait=innerWidth<innerHeight;
-   camera={target:[0,portrait?2.85:2.1,1.1],yaw:.42,pitch:.22,distance:portrait?19:16.5};
+   camera={target:[0,portrait?2.85:2.1,1.1],yaw:.42,pitch:.22,distance:(portrait?19:16.5)+(bays-3)*1.8};
   }else camera={target:[0,1.65,0],yaw:.72,pitch:.26,distance:14.5};
  }
  else if(state.scene==='materials')camera={target:[4.3,1.4,-3.2],yaw:.49,pitch:.26,distance:7.2};
