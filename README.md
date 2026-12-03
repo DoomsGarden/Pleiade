@@ -16,9 +16,9 @@ La demo nativa de C++ se distribuyó en un paquete x64 con SDL2, materiales y lo
 
 Las sombras suavizadas atenúan el borde de cobertura y estabilizan la corrección en superficies rasantes. En C++, la cámara estratégica concentra la resolución cerca del jugador y las muestras de contacto cubren dos distancias.
 
-### Prototipo de sala de pruebas
+### Sala de pruebas
 
-En **Edificación → Sala de pruebas**, la sala mide 34 × 54 m y deja un área central libre de 22 × 40 m. Los vanos laterales dejan pasar la luz del cielo. Las lámparas de pie y de techo aportan luz local regulable desde el banco de pruebas.
+Pulsa **Sala** en la barra inferior de la APK, del visor Windows o del visor web para abrir el banco de pruebas. La sala mide 34 × 54 m y deja un área central libre de 22 × 40 m. Los vanos laterales dejan pasar la luz del cielo. Las lámparas de pie y de techo aportan luz local regulable desde el banco de pruebas.
 
 En **Banco de pruebas**, elige una animación y pulsa **Reproducir**, **Pausar** o **Reiniciar**. Puedes girar y trasladar la figura mientras la cámara se mantiene independiente. **Enfocar modelo** acerca la cámara. **Sobre el modelo** ancla un pulso a la figura. **En el suelo** deja el pulso en el punto de activación aunque muevas la figura después. El reloj celeste, las sombras y la cámara siguen disponibles en Ajustes.
 

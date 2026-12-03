@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.052 — sala y banco de pruebas
+
+- **Sala** abre directamente el banco de pruebas en Android, Windows y el visor web. Incluye reproducción, pausa, giro y desplazamiento de la figura de ensayo, enfoque de cámara y controles para disparar un efecto sobre el modelo o en el suelo.
+- El visor incluye la nave de 34 × 54 m, sus materiales, aperturas al cielo y luminarias. Los recursos del banco se empaquetan para funcionar sin conexión.
+
+---
+
 # Candidato 0.000.00.051 — escala de cruces, almacenes y exploradores
 
 - Los puentes de piedra adaptan el vano a la anchura del cauce y acortan sus accesos según el relieve. El puente romano usa un arco rebajado y el gótico conserva su perfil apuntado.

@@ -18,7 +18,7 @@ const constants=new Map();const mk=()=>({id:++id});const methods={NO_ERROR:0,
  createProgram:()=>({...mk(),samplers:new Map(),shaders:[]}),createShader:()=>mk(),shaderSource:(s,source)=>s.source=source,attachShader:(p,s)=>p.shaders.push(s),
  linkProgram:p=>{for(const s of p.shaders)for(const m of s.source.matchAll(/uniform sampler2D(?:Array)? (\w+)/g))p.samplers.set(m[1],0);},getShaderParameter:()=>true,getProgramParameter:()=>true,
  getUniformLocation:(p,n)=>({p,n}),uniform1i:(l,v)=>{uniformWrites.set(l.n,v);if(l.p.samplers.has(l.n))l.p.samplers.set(l.n,v);},
- uniform1f:(l,v)=>{assert(Number.isFinite(v));uniformWrites.set(l.n,v);},uniform3fv:(l,v)=>{assert((l.n==='uWaterContacts[0]'?v.length%3===0:v.length===(l.n==='uDrift[0]'?30:3))&&Array.from(v).every(Number.isFinite));uniformWrites.set(l.n,[...v]);},
+ uniform1f:(l,v)=>{assert(Number.isFinite(v));uniformWrites.set(l.n,v);},uniform3fv:(l,v)=>{assert((l.n==='uWaterContacts[0]'?v.length%3===0:v.length===(l.n==='uDrift[0]'?30:l.n==='uHallLightColors[0]'?24:3))&&Array.from(v).every(Number.isFinite));uniformWrites.set(l.n,[...v]);},
  uniform2f:(l,a,b)=>{assert(Number.isFinite(a)&&Number.isFinite(b));uniformWrites.set(l.n,[a,b]);},
  uniformMatrix4fv:(_,__,m)=>assert(m.length===16&&Array.from(m).every(Number.isFinite),'finite matrix'),
  useProgram:p=>currentProgram=p,drawElementsInstanced:(_,count,__,___,n)=>{
@@ -41,7 +41,7 @@ const constants=new Map();const mk=()=>({id:++id});const methods={NO_ERROR:0,
 };function draw(){if(boundFbo)for(const unit of currentProgram.samplers.values())assert(!attachments.get(boundFbo).has(textures.get(unit)),'texture feedback loop');drawCalls++;}
 const gl=new Proxy(methods,{get(t,p){if(p in t)return t[p];if(/^[A-Z_0-9]+$/.test(p)){if(!constants.has(p))constants.set(p,100+constants.size);return constants.get(p);}return ()=>{};}});
 const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{id,hidden:false,checked:true,value:'balanced',width:0,height:0,textContent:'',dataset:{},listeners:{},style:{},classList:{toggle(){}},setAttribute(){},querySelector(){return el('child-'+id)},addEventListener(n,f){this.listeners[n]=f},getContext(){return gl},setPointerCapture(){}});return elements.get(id);}
-const buttons=['shore','materials','building','biomes'].map(name=>{const b=el(name);b.dataset.scene=name;return b;});
+const buttons=['shore','materials','building','biomes','hall'].map(name=>{const b=el(name);b.dataset.scene=name;return b;});
 globalThis.document={hidden:false,getElementById:el,querySelectorAll:()=>buttons,addEventListener(){}};
 globalThis.window=globalThis;globalThis.innerWidth=1200;globalThis.innerHeight=800;globalThis.devicePixelRatio=2;globalThis.location={search:''};const windowEvents={};globalThis.addEventListener=(type,listener)=>{windowEvents[type]=listener;};let nextFrame;globalThis.requestAnimationFrame=callback=>{nextFrame=callback;return 1;};globalThis.cancelAnimationFrame=()=>{};
 const worldStorageKey='pleiade-world-v1';
@@ -1156,3 +1156,17 @@ assert(trialRing.indices.every(i=>i<trialRing.vertices.length/8));
 const limitedFlight=fly([0,hallCeiling,0],0,[1,1,1],30,hallBounds,()=>0,undefined,undefined,hallCeiling);
 assert.deepEqual(limitedFlight,[-hallBounds[0],hallCeiling,hallBounds[1]],'indoor flight respects all the room limits');
 console.log('PASS: manual hall animation, model turn, target and area effects and indoor flight bounds.');
+
+pleiade.setBuildingForm('storehouse-4');
+el('hall').onclick();
+assert.equal(pleiade.report().settings.buildingForm,'hall');
+assert.equal(el('hall-controls').hidden,false);
+assert.equal(el('hall-controls').open,true);
+pleiade.render();
+assert.equal(uniformWrites.get('uHallLightCount'),8);
+el('building').onclick();
+assert.equal(pleiade.report().settings.buildingForm,'storehouse-4');
+assert.equal(el('hall-controls').hidden,true);
+pleiade.render();
+assert.equal(uniformWrites.get('uHallLightCount'),0);
+console.log('PASS: the Sala shortcut opens the controls and returns to the previous building.');

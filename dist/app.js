@@ -3,11 +3,11 @@ import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
-import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
+import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.052';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
-import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from './hall_trial.js';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from './hall_trial.js?v=0.000.00.052';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.051';
+const VERSION='0.000.00.052';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -47,7 +47,7 @@ const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El
  'storehouse-3':'Almacén generado · 3 crujías','storehouse-4':'Almacén generado · 4 crujías',hall:'Sala de pruebas'};
 const hallTrial=createHallTrial();
 const inHall=()=>state.scene==='building'&&state.buildingForm==='hall';
-let hallLights=[],hallLightColors=[],hallOutsideFov,hallShadowStep=-1;
+let hallLights=[],hallLightColors=[],hallOutsideFov,hallShadowStep=-1,lastBuildingForm='cabin';
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
 const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
@@ -368,7 +368,8 @@ function useScene(name){
  syncBridgeControls();
  $('impact-actions').hidden=name!=='materials';
  if(name!=='materials')detached=null;
- document.querySelectorAll('[data-scene]').forEach(button=>{let active=button.dataset.scene===name;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active);});
+ const activeScene=inHall()?'hall':name;
+ document.querySelectorAll('[data-scene]').forEach(button=>{let active=button.dataset.scene===activeScene;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active);});
  layoutRevision++;drawAnchor=null;shadowDirty=true;resetCamera();
 }
 function setWaterMode(mode){
@@ -379,6 +380,7 @@ function setWaterMode(mode){
 function setBuildingForm(form){
  if(!Object.hasOwn(buildingNames,form))return;
  if(form==='hall'&&!sceneData.buildingForms.hall)return;
+ if(form!=='hall')lastBuildingForm=form;
  state.buildingForm=form;$('building-form').value=form;useScene('building');
 }
 function setClimate(season,weather,suggestClouds=true){
@@ -825,7 +827,15 @@ function setupUI(){
  $('reset').onclick=resetCamera;
  $('plus').onclick=()=>zoomView(.83);$('minus').onclick=()=>zoomView(1.2);
  $('height').onclick=()=>{camera.pitch=camera.pitch>.65?.28:.95;camera.distance=camera.pitch>.65?28:15;};
- document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{if(state.ready)useScene(b.dataset.scene);});
+ document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{
+  if(!state.ready)return;
+  const scene=b.dataset.scene;
+  if(scene==='hall'){
+   setBuildingForm('hall');
+   if(inHall())$('hall-controls').open=true;
+  }else if(scene==='building'&&state.buildingForm==='hall')setBuildingForm(lastBuildingForm);
+  else useScene(scene);
+ });
  for(const name of ['materials','shadows','shadowSoft','water','ssr','contact','animation'])$(name).onchange=()=>{state[name]=$(name).checked;};
  $('waves').onchange=()=>{state.waveStrength=Number($('waves').value);};
  $('quality').onchange=()=>setQuality($('quality').value);
