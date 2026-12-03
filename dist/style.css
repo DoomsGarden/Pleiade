@@ -29,6 +29,12 @@
 }
 @media(max-height:500px){.flight-pad,.flight-vertical{bottom:95px}}
 
+@media(min-width:651px) and (max-width:870px){
+  footer{flex-wrap:wrap;gap:12px;padding-inline:18px}
+  nav button{min-width:0;padding-inline:10px}
+  .telemetry{gap:8px}
+}
+
 #hall-controls {
   width: min(295px, calc(100vw - 40px));
   max-height: clamp(105px, calc(100vh - 372px), 360px);
