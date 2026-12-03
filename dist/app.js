@@ -3,11 +3,11 @@ import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
-import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.052';
+import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.053';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
-import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from './hall_trial.js?v=0.000.00.052';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.052';
+const VERSION='0.000.00.053';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -739,6 +739,10 @@ function adjustLook(yawDelta,pitchDelta){
 }
 function setupUI(){
  const refreshTrial=()=>{shadowDirty=true;if(state.ready&&state.paused&&inHall())render();};
+ const syncHallPosition=()=>{
+  $('hall-x').value=String(hallTrial.x);
+  $('hall-z').value=String(hallTrial.z);
+ };
  $('hall-motion').onchange=()=>{
   hallTrial.motion=$('hall-motion').value;hallTrial.clock=0;refreshTrial();
  };
@@ -755,9 +759,11 @@ function setupUI(){
   refreshTrial();
  };
  $('hall-turn').oninput=()=>{hallTrial.yaw=Number($('hall-turn').value)*Math.PI/180;refreshTrial();};
- $('hall-x').oninput=()=>{hallTrial.x=Number($('hall-x').value);refreshTrial();};
- $('hall-z').oninput=()=>{hallTrial.z=Number($('hall-z').value);refreshTrial();};
- $('hall-references').onchange=()=>{hallTrial.references=$('hall-references').checked;refreshTrial();};
+ for(const axis of ['x','z']){
+  const control=$('hall-'+axis);
+  control.oninput=()=>{moveHallTrial(hallTrial,axis,Number(control.value));syncHallPosition();refreshTrial();};
+ }
+ $('hall-references').onchange=()=>{setHallReferences(hallTrial,$('hall-references').checked);syncHallPosition();refreshTrial();};
  $('hall-lights').onchange=refreshTrial;
  $('hall-target').onclick=()=>{activateHallEffect(hallTrial,'target');refreshTrial();};
  $('hall-area').onclick=()=>{activateHallEffect(hallTrial,'area');refreshTrial();};

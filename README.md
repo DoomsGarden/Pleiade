@@ -22,7 +22,7 @@ Pulsa **Sala** en la barra inferior de la APK, del visor Windows o del visor web
 
 En **Banco de pruebas**, elige una animación y pulsa **Reproducir**, **Pausar** o **Reiniciar**. Puedes girar y trasladar la figura mientras la cámara se mantiene independiente. **Enfocar modelo** acerca la cámara. **Sobre el modelo** ancla un pulso a la figura. **En el suelo** deja el pulso en el punto de activación aunque muevas la figura después. El reloj celeste, las sombras y la cámara siguen disponibles en Ajustes.
 
-El banco incluye una figura de ensayo y dos objetos de referencia con oclusión visual. Quedan pendientes la carga de modelos propios y la interacción física de la figura con el mobiliario. El sol proyecta sombras a través de los vanos. Las luces locales aportan iluminación y conservan sus fuentes visibles.
+El banco incluye una figura de ensayo y dos objetos de referencia. Los controles de posición detienen la figura al llegar a un objeto. Puedes ocultar los objetos para moverla libremente. Si los vuelves a mostrar mientras la figura ocupa su espacio, esta se desplaza hasta quedar libre, y los indicadores de posición se actualizan. Quedan pendientes la carga de modelos propios y las colisiones con el resto del mobiliario. El sol proyecta sombras a través de los vanos. Las luces locales aportan iluminación y conservan sus fuentes visibles.
 
 Las pruebas de rendimiento en la tablet quedan pendientes. Los instaladores comparten la versión del visor publicada en GitHub.
 

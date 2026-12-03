@@ -7,7 +7,7 @@ import {plantContact} from '../dist/plant_contact.js';
 import {flightClearance,fly} from '../dist/flight.js';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from '../dist/river_bridge.js';
 import {cloudTransmission,generateWorld} from '../dist/celestial.js';
-import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame} from '../dist/hall_trial.js';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialContactRadius,hallTrialFrame} from '../dist/hall_trial.js';
 const weatherDraws=[];
 let id=0,boundFbo=null,activeUnit=0,currentProgram=null;const attachments=new Map(),textures=new Map(),buffers=new Map();let drawCalls=0;const uniformWrites=new Map();
 let boundVao,sceneSubmissions,shadowPasses=0;
@@ -1124,6 +1124,16 @@ console.log('PASS: both rendered approaches on all three bridges, diagonal deck 
 
 const hall=createHallTrial();
 const restingTrial=hallTrialFrame(hall);
+for(let frame=0;frame<60;frame++){
+ const {body}=hallTrialFrame({...hall,motion:'carrera',clock:frame/120,yaw:frame*Math.PI/30,references:false});
+ for(let i=0;i<body.length;i+=24){
+  for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [-.5,.5]){
+   const sx=body[i+12]+body[i]*x+body[i+4]*y+body[i+8]*z;
+   const sz=body[i+14]+body[i+2]*x+body[i+6]*y+body[i+10]*z;
+   assert(Math.hypot(sx,sz)<hallTrialContactRadius,'the contact footprint encloses each running pose');
+  }
+ }
+}
 assert.equal(hall.playing,false);
 assert.equal(restingTrial.effects.length,0);
 hall.motion='marcha';
@@ -1164,6 +1174,29 @@ assert.equal(el('hall-controls').hidden,false);
 assert.equal(el('hall-controls').open,true);
 pleiade.render();
 assert.equal(uniformWrites.get('uHallLightCount'),8);
+const slideHall=(axis,value)=>{
+ const input=el('hall-'+axis);
+ input.value=String(value);
+ input.oninput();
+ assert.equal(Number(input.value),pleiade.hallTrial[axis],'the slider reflects the accepted position');
+};
+slideHall('x',-5);slideHall('z',-1.7);slideHall('x',1);
+assert.equal(pleiade.hallTrial.x,-3.5,'a large lateral input stops before the near face of the low box');
+slideHall('x',-3.4);
+assert.equal(pleiade.hallTrial.x,-3.5,'a one-step input cannot round the contact into the box');
+slideHall('x',-5);
+assert.equal(pleiade.hallTrial.x,-5,'the control can retreat from contact');
+slideHall('z',-.6);slideHall('x',1);
+assert.equal(pleiade.hallTrial.x,-3.3,'the footprint can approach the rounded corner more closely');
+slideHall('z',0);slideHall('x',2.4);slideHall('z',-7);
+assert.equal(pleiade.hallTrial.z,-1.5,'a longitudinal jump also stops before the tall reference');
+const hallReferences=el('hall-references');
+hallReferences.checked=false;hallReferences.onchange();
+slideHall('z',-2.6);
+assert.equal(pleiade.hallTrial.z,-2.6,'hidden references release their footprints');
+hallReferences.checked=true;hallReferences.onchange();
+assert.deepEqual([pleiade.hallTrial.x,pleiade.hallTrial.z],[2.4,-1.5],'revealing a reference relocates the model to the shortest free slider position');
+assert.deepEqual([Number(el('hall-x').value),Number(el('hall-z').value)],[2.4,-1.5],'both sliders reflect relocation');
 el('building').onclick();
 assert.equal(pleiade.report().settings.buildingForm,'storehouse-4');
 assert.equal(el('hall-controls').hidden,true);

@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.053 — contacto en el banco de pruebas
+
+- Los controles de posición de **Sala** detienen la figura ante los dos objetos de referencia, incluso al mover el control de un extremo a otro. Puedes bordearlos o quitarlos para dejar libre la zona de ensayo.
+- Al volver a mostrar los objetos, el banco aparta la figura si su posición queda ocupada y actualiza los dos controles de posición.
+
+---
+
 # Versión de prueba 0.000.00.052 — sala y banco de pruebas
 
 - **Sala** abre directamente el banco de pruebas en Android, Windows y el visor web. Incluye reproducción, pausa, giro y desplazamiento de la figura de ensayo, enfoque de cámara y controles para disparar un efecto sobre el modelo o en el suelo.

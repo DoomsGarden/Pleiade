@@ -1,12 +1,81 @@
 const cycleByMotion={reposo:0,marcha:1.55,carrera:2.55};
 const emission=[.22,.72,1.0];
 const areaEmission=[.43,1.0,.38];
+const references=[
+    {position:[-2.2,.46,-1.7],size:[1.2,.92,1.2],color:[.40,.30,.21]},
+    {position:[2.4,.95,-2.8],size:[1.15,1.9,1.15],color:[.42,.43,.45]},
+];
+const positionLimits={x:9,z:12};
+const positionScale=10; // the sliders use a tenth of a metre per step
+const contactEpsilon=1e-9;
+// Encloses the farthest toe in a running stride at every heading.
+export const hallTrialContactRadius=.65;
 // Keep the eye inside the 0.90 m walls and below the transverse beams.
 export const hallBounds=[15.45,25.45];
 export const hallCeiling=11.55;
 
 export function createHallTrial(){
     return {motion:'reposo',playing:false,clock:0,yaw:0,x:0,z:0,effect:null,references:true};
+}
+
+function otherAxis(axis){return axis==='x'?'z':'x';}
+
+function contactRange(reference,axis,acrossPosition){
+    const along=axis==='x'?0:2,across=2-along;
+    const {position,size}=reference,radius=hallTrialContactRadius;
+    const gap=Math.max(0,Math.abs(acrossPosition-position[across])-size[across]/2);
+    if(gap>=radius-contactEpsilon)return null;
+    const reach=size[along]/2+Math.sqrt(radius*radius-gap*gap);
+    return [position[along]-reach,position[along]+reach];
+}
+
+function gridOutside(edge,lowerSide){
+    return (lowerSide?Math.floor((edge+contactEpsilon)*positionScale):
+        Math.ceil((edge-contactEpsilon)*positionScale))/positionScale;
+}
+
+export function moveHallTrial(trial,axis,value){
+    if(!Object.hasOwn(positionLimits,axis)||!Number.isFinite(value))return;
+    const limit=positionLimits[axis],start=trial[axis];
+    let end=Math.round(Math.max(-limit,Math.min(limit,value))*positionScale)/positionScale;
+    if(trial.references&&start!==end){
+        const increasing=end>start,across=trial[otherAxis(axis)];
+        for(const reference of references){
+            const range=contactRange(reference,axis,across);
+            if(!range)continue;
+            const edge=range[increasing?0:1];
+            if(increasing?start<=edge+contactEpsilon&&end>edge+contactEpsilon:
+                start>=edge-contactEpsilon&&end<edge-contactEpsilon)end=gridOutside(edge,increasing);
+        }
+    }
+    trial[axis]=end;
+}
+
+export function setHallReferences(trial,visible){
+    trial.references=visible;
+    if(!visible)return;
+    const contains=(position,reference)=>{
+        const range=contactRange(reference,'x',position.z);
+        return range&&position.x>range[0]+contactEpsilon&&position.x<range[1]-contactEpsilon;
+    };
+    const overlap=references.find(reference=>contains(trial,reference));
+    if(!overlap)return;
+    // The hidden props can be restored around the model. Prefer the closest
+    // safe slider step along a single axis, keeping the other axis unchanged.
+    let position={x:0,z:0},distance=Infinity;
+    for(const axis of ['x','z']){
+        const [lo,hi]=contactRange(overlap,axis,trial[otherAxis(axis)]);
+        for(const value of [gridOutside(lo,true),gridOutside(hi,false)]){
+            const candidate={x:trial.x,z:trial.z,[axis]:value};
+            const travel=Math.abs(value-trial[axis]);
+            if(Math.abs(value)<=positionLimits[axis]&&travel<distance&&!references.some(reference=>contains(candidate,reference))){
+                position=candidate;
+                distance=travel;
+            }
+        }
+    }
+    trial.x=position.x;
+    trial.z=position.z;
 }
 
 export function advanceHallTrial(trial,dt){
@@ -52,10 +121,8 @@ export function hallTrialFrame(trial){
         part(side*.095,.30,Math.sin(swing)*.55,.135,.34,.145,joint,swing*.62);
         part(side*.095,.09+Math.max(0,Math.sin(swing)*.14),.045+Math.sin(swing)*.67,.16,.17,.27,boot);
     }
-    if(trial.references){
-        body.push(...instance(-2.2,.46,-1.7,1.2,.92,1.2,[.40,.30,.21]));
-        body.push(...instance(2.4,.95,-2.8,1.15,1.9,1.15,[.42,.43,.45]));
-    }
+    if(trial.references)
+        for(const {position,size,color} of references)body.push(...instance(...position,...size,color));
     if(trial.effect){
         const {kind,age,x,z}=trial.effect;
         const target=kind==='target';
