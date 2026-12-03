@@ -1,3 +1,11 @@
+# Versión de prueba 0.000.00.050 — veta, sillería y tajamares
+
+- En Río y Cascada, las tablas, vigas y postes orientan la veta según el eje de cada pieza, también en las rampas inclinadas.
+- Las juntas de la sillería siguen las caras de los muros y el pavimento. Las dovelas siguen el arco. El puente romano usa hiladas de sillares más anchos y el gótico incorpora hiladas más bajas, un arco apuntado y tajamares en sus estribos.
+- **Edificación** incorpora un almacén de entramado con una entrada ancha, rampa, zócalo de fábrica y cubierta de piedra a dos aguas.
+
+---
+
 # Versión de prueba 0.000.00.049 — descenso sobre los accesos de los puentes
 
 - En Río y Cascada, al descender en vuelo la cámara se detiene sobre los accesos de la pasarela de madera y de los puentes romano y gótico. Los vanos de piedra siguen abiertos al vuelo a baja altura.

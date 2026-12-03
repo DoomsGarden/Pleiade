@@ -124,13 +124,105 @@ inline void appendCabin(Scene &scene, bool snowy = false) {
     }
 }
 
-enum class BuildingForm { Cabin, Stone, Shelter, House };
+inline void appendTimberStorehouse(Scene &scene) {
+    constexpr float wallX = 3.60f, front = 4.20f, floor = .50f, eave = 3.88f, ridge = 5.66f;
+    constexpr float openingHalf = 1.42f, openingTop = 3.30f;
+    const V3 timber{.58f, .46f, .36f}, infill{1.00f, .94f, .79f}, stone{.84f, .81f, .75f};
+    const V3 roof{.55f, .60f, .60f};
+    auto piece = [&](V3 at, V3 size, V3 color, SurfaceLayer material) {
+        scene.add(MeshType::BeveledBox, at, size, color, .86f, 0, materialPattern(material));
+    };
+    auto inclined = [&](V3 from, V3 to, V3 across, float thickness, float span, V3 color,
+                        SurfaceLayer material) {
+        const V3 along = unit(to - from);
+        const V3 normal = cross(across, along);
+        const V3 size{length(to - from), thickness, span};
+        piece((from + to) * .5f, size, color, material);
+        auto &object = scene.objects.back();
+        const V3 x = along * size.x, y = normal * size.y, z = across * size.z;
+        auto &m = object.gpu.model;
+        m.at(0, 0) = x.x; m.at(1, 0) = x.y; m.at(2, 0) = x.z;
+        m.at(0, 1) = y.x; m.at(1, 1) = y.y; m.at(2, 1) = y.z;
+        m.at(0, 2) = z.x; m.at(1, 2) = z.y; m.at(2, 2) = z.z;
+        object.half = {(std::abs(x.x) + std::abs(y.x) + std::abs(z.x)) * .5f,
+                       (std::abs(x.y) + std::abs(y.y) + std::abs(z.y)) * .5f,
+                       (std::abs(x.z) + std::abs(y.z) + std::abs(z.z)) * .5f};
+    };
+    constexpr float footing = -.56f, plinth = floor - .025f;
+    piece({0, (plinth + footing) * .5f, 0}, {7.56f, plinth - footing, 8.78f}, stone,
+          SurfaceLayer::Masonry);
+    for (int i = 0; i < 20; ++i)
+        piece({-3.42f + .36f * i, floor - .025f, 0}, {.362f, .052f, 8.64f},
+              V3{.80f, .73f, .62f} * (.94f + .07f * std::sin(i * 2.17f)), SurfaceLayer::Timber);
+
+    // Framing and infill meet at each bay, leaving one cargo opening down to the floor.
+    constexpr float post = .24f, wall = .20f;
+    const float body = eave - floor;
+    auto upright = [&](float x, float z) {
+        piece({x, floor + body * .5f, z}, {post, body + .05f, post}, timber, SurfaceLayer::Timber);
+    };
+    for (float side : {-1.f, 1.f}) {
+        const float x = side * wallX;
+        piece({x, floor + body * .5f, 0}, {wall, body, front * 2}, infill, SurfaceLayer::Masonry);
+        piece({x, eave - .08f, 0}, {.28f, .22f, 8.62f}, timber, SurfaceLayer::Timber);
+        piece({x, 1.70f, 0}, {.26f, .18f, 8.48f}, timber, SurfaceLayer::Timber);
+        for (float z : {-front, -1.4f, 1.4f, front})
+            upright(x, z);
+        for (int i = 0; i < 3; ++i) {
+            const float z = -front + 2.8f * i;
+            inclined({x, 1.70f, z}, {x, eave - .08f, z + 2.8f}, {1, 0, 0},
+                     .17f, .26f, timber, SurfaceLayer::Timber);
+        }
+        const float jamb = openingHalf + post * .5f;
+        upright(side * jamb, front);
+        piece({side * (wallX + jamb) * .5f, floor + body * .5f, front},
+              {wallX - jamb, body, wall}, infill, SurfaceLayer::Masonry);
+        piece({side * (wallX + jamb) * .5f, 1.70f, front},
+              {wallX - jamb, .18f, .26f}, timber, SurfaceLayer::Timber);
+        inclined({side * jamb, 1.70f, front}, {side * wallX, eave - .08f, front},
+                 {0, 0, 1}, .17f, .26f, timber, SurfaceLayer::Timber);
+    }
+    piece({0, floor + body * .5f, -front}, {wallX * 2, body, wall}, infill, SurfaceLayer::Masonry);
+    upright(0, -front);
+    piece({0, 1.70f, -front}, {wallX * 2, .18f, .26f}, timber, SurfaceLayer::Timber);
+    piece({0, (openingTop + eave) * .5f, front}, {2 * openingHalf + post, eave - openingTop, wall},
+          infill, SurfaceLayer::Masonry);
+    piece({0, openingTop + .09f, front}, {2 * openingHalf + 2 * post, .18f, .27f},
+          timber, SurfaceLayer::Timber);
+    for (float z : {-front, front}) {
+        piece({0, eave - .08f, z}, {7.46f, .22f, .28f}, timber, SurfaceLayer::Timber);
+        scene.add(MeshType::Roof, {0, (eave + ridge) * .5f, z},
+                  {7.4f, ridge - eave, .22f}, infill, .86f, 0, materialPattern(SurfaceLayer::Masonry));
+        piece({0, (eave + ridge) * .5f, z}, {.22f, ridge - eave, .27f}, timber, SurfaceLayer::Timber);
+    }
+    constexpr float run = 4.14f, slope = (ridge - eave) / 3.70f;
+    const float overhang = ridge - run * slope;
+    // Each slope extends across the ridge so both decks share an overlap beneath the cap.
+    for (float side : {-1.f, 1.f}) {
+        inclined({-.04f * side, ridge + .02f, 0}, {run * side, overhang, 0},
+                 {0, 0, 1}, .19f, 9.56f, roof, SurfaceLayer::Stone);
+        for (float z : {-4.72f, 4.72f})
+            inclined({0, ridge, z}, {run * side, overhang, z}, {0, 0, 1},
+                     .24f, .17f, timber, SurfaceLayer::Timber);
+    }
+    piece({0, ridge + .09f, 0}, {.28f, .15f, 9.63f}, roof, SurfaceLayer::Stone);
+
+    constexpr float rampHalf = 1.56f, toeZ = 7.02f;
+    const V3 sill{0, floor, 4.23f};
+    const V3 toe{0, shoreHeight(-rampHalf, toeZ) - .035f, toeZ};
+    const V3 across{-1, 0, 0};
+    const V3 inset = cross(across, unit(toe - sill)) * .09f;
+    inclined(sill - inset, toe - inset, across, .18f, 2 * rampHalf, stone, SurfaceLayer::Stone);
+}
+
+enum class BuildingForm { Cabin, Stone, Shelter, House, Storehouse };
 
 inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin) {
     Scene scene(0, false);
     scene.add(MeshType::ShoreGround, {0, 0, 0}, {1, 1, 1}, {.20f, .17f, .10f}, .93f, 0, 4);
     scene.objects.back().half = {24, 3, 24};
     if(form==BuildingForm::Cabin)appendCabin(scene);
+    else if(form==BuildingForm::Storehouse)appendTimberStorehouse(scene);
     else if(form==BuildingForm::House){
         const V3 lime{.77f,.68f,.51f}, rim{.57f,.56f,.49f};
         auto wall=[&](V3 p,V3 size){
@@ -192,6 +284,9 @@ inline Scene makeBuildingScene(BuildingForm form=BuildingForm::Cabin) {
         scene.add(MeshType::RockDetail, {x, shoreHeight(x, z) + size * .13f, z},
                   {size, size * random.range(.46f, .79f), size * random.range(.8f, 1.30f)},
                   V3{.94f, .89f, .81f} * random.range(.82f, 1.12f), .85f, 0, materialPattern(SurfaceLayer::Stone));
+        if (form == BuildingForm::Storehouse &&
+            ((std::abs(x) < 3.90f && z < 4.75f) || (std::abs(x) < 1.90f && z < 7.40f)))
+            scene.objects.pop_back();
     }
     return scene;
 }

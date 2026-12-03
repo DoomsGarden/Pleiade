@@ -348,6 +348,14 @@ for(const mode of ['river','falls']){
   const bridge=createRiverBridge(mode,bed,geometry.meshIds);
   assert.equal(bridge.focus.length,3);
   assert(bridge.objects.every(part=>part.instance.length===24&&part.instance.every(Number.isFinite)));
+  const timber=bridge.objects.filter(part=>part.instance[22]===27);
+  assert.deepEqual([...new Set(timber.map(part=>part.instance[23]))].sort(),[1,2,3],
+   'beams, posts and planks carry their own grain direction');
+  assert(timber.some(({instance:m})=>m[23]===1&&Math.hypot(m[0],m[2])>10),
+   'the longitudinal beams follow the crossing');
+  assert(timber.some(({instance:m})=>m[23]===2&&m[5]===.93),'the rail posts have vertical grain');
+  assert(timber.some(({instance:m})=>m[23]===3&&Math.abs(m[1])>1e-4&&
+   Math.abs(Math.hypot(m[8],m[10])-bridge.width)<1e-6),'ramp board grain runs across the pitched deck');
   assert(bridge.objects.length>10&&bridge.objects.length<128,'the crossing uses a bounded instanced mesh budget');
   assert(bridge.center[1]>18&&bridge.designWater>=waterBase(mode,bridge.center[1])+.343);
   assert(bridge.clearance>0,'the lower beams clear design flood and maximum crest');
@@ -381,10 +389,18 @@ for(const mode of ['river','falls']){
     assert(grade<=.24,'each stone approach stays within the grade limit');
    }
    assert(stone.meshes.length>0,'masonry includes a curved mesh');
+   assert(stone.objects.every(part=>part.instance[23]===(stone.style==='roman'?1:2)),
+    'every stone part selects the corresponding bridge bond');
    for(const {id,vertices,indices} of stone.meshes){
     assert(stone.objects.some(part=>part.mesh===id),'each generated mesh is instanced');
     assert(vertices.length%8===0&&vertices.every(Number.isFinite));
     assert(indices.length%3===0&&indices.every(i=>i<vertices.length/8));
+    for(let i=0;i<indices.length;i+=3){
+     const [a,b,c]=[indices[i],indices[i+1],indices[i+2]].map(index=>8*index+6);
+     const area=(vertices[b]-vertices[a])*(vertices[c+1]-vertices[a+1])-
+      (vertices[c]-vertices[a])*(vertices[b+1]-vertices[a+1]);
+     assert(Math.abs(area)>1e-9,'masonry UVs have area on every rendered face');
+    }
    }
    for(const aspect of [390/844,16/9])checkCrossingFit(stone,bed,aspect);
   }
@@ -392,6 +408,11 @@ for(const mode of ['river','falls']){
   assert.equal(gothic.span,roman.span);
   assert.equal(gothic.width,roman.width);
   assert.equal(gothic.arch.springY,roman.arch.springY);
+  const cutwaters=gothic.meshes.find(part=>part.id===75);
+  assert(cutwaters&&!roman.meshes.some(part=>part.id===75),'only the Gothic piers have cutwaters');
+  const tipRadius=gothic.objects.find(part=>part.mesh===75).instance;
+  assert.equal(cutwaters.indices.length/3,32,'four cutwaters have closed prism meshes');
+  assert(tipRadius[10]>gothic.width+.8,'cutwaters visibly project from both façades');
   const profile=gothic.deckProfile,peak=Math.floor(profile.length/2);
   assert.equal(profile[peak].u,0,'the pointed arch meets at the centre');
   assert(profile[peak].bottom>roman.deckProfile[peak].bottom+1,'the Gothic crown is visibly higher');
@@ -467,7 +488,7 @@ assert.equal(el('bridge-view').hidden,true);
 el('water').checked=false;el('water').onchange();pleiade.render();
 assert.equal(uniformWrites.get('uShoreWaterMode'),-1,'hide-water mode disables the shore snow mask');
 el('water').checked=true;el('water').onchange();
-for(const form of ['cabin','stone','shelter','house']){
+for(const form of ['cabin','stone','shelter','house','storehouse']){
  pleiade.setBuildingForm(form);pleiade.render();assert.equal(pleiade.report().glassPanes,form==='cabin'?8:form==='house'?2:0);
  assert.equal(uniformWrites.get('uShoreWaterMode'),-1,'dry scenes bypass the shore snow mask');
 }

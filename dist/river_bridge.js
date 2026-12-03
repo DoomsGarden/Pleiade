@@ -12,6 +12,7 @@ const beamDepth=.30;
 const crest=.043;
 const minimumClearance=.26;
 const wood=27,stone=28;
+const grainAlong=1,grainVertical=2,grainAcross=3;
 const plankTint=[.79,.73,.65],beamTint=[.65,.60,.55],stoneTint=[.80,.81,.78];
 
 export function bridgeOverview(bridge,aspect,opticalFov,surfaceAt){
@@ -332,20 +333,20 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
     }));
     if(approaches.some(a=>a.grade>.24))return null;
     const objects=[],accessSurfaces=[];
-    function box(u,y,v,length,height,depth,tint,pattern=wood,pitch=0){
+    function box(u,y,v,length,height,depth,tint,pattern=wood,pitch=0,grain=grainAlong){
         const c=Math.cos(pitch),s=Math.sin(pitch);
         const [x,,z]=point(u,y,v);
         objects.push({mesh:meshIds.box,instance:[
             axis[0]*length*c,length*s,axis[1]*length*c,0,
             -axis[0]*height*s,height*c,-axis[1]*height*s,0,
             across[0]*depth,0,across[1]*depth,0,
-            x,y,z,1,...tint,1,.86,0,pattern,0,
+            x,y,z,1,...tint,1,.86,0,pattern,pattern===wood?grain:0,
         ]});
     }
-    function topBetween(a,ay,b,by,depth,thickness,tint,v=0){
+    function topBetween(a,ay,b,by,depth,thickness,tint,v=0,grain=grainAlong){
         const pitch=Math.atan2(by-ay,b-a);
         box((a+b)/2+Math.sin(pitch)*thickness/2,(ay+by)/2-Math.cos(pitch)*thickness/2,
-            v,Math.hypot(b-a,by-ay),thickness,depth,tint,wood,pitch);
+            v,Math.hypot(b-a,by-ay),thickness,depth,tint,wood,pitch,grain);
     }
     for(const support of supports){
         const {u,bottom}=support;
@@ -360,19 +361,19 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
     for(const v of [-.86,0,.86])
         box(0,underside+beamDepth/2,v,2*halfSpan,beamDepth,.225,beamTint);
     for(const u of [-4.72,0,4.72])
-        box(u,deckY-decking-.145,0,.20,.19,width+.12,beamTint);
+        box(u,deckY-decking-.145,0,.20,.19,width+.12,beamTint,wood,0,grainAcross);
     box(0,deckY-decking+.028,0,2*halfSpan,.056,width,beamTint);
     const boards=28,step=2*halfSpan/boards;
     for(let i=0;i<boards;i++){
         const wear=.93+.12*Math.sin(i*2.37)+.035*Math.cos(i*.93);
         const gap=(i===0||i===boards-1)?.007:.012;
         box(-halfSpan+(i+.5)*step,deckY-.044,0,step-gap,.088,width,
-            plankTint.map(tint=>tint*wear));
+            plankTint.map(tint=>tint*wear),wood,0,grainAcross);
     }
     for(const v of [-width/2+.065,width/2-.065]){
         for(let i=0;i<6;i++){
             const u=-halfSpan+.15+i*(2*halfSpan-.30)/5;
-            box(u,deckY+.45,v,.125,.93,.125,beamTint);
+            box(u,deckY+.45,v,.125,.93,.125,beamTint,wood,0,grainVertical);
         }
         box(0,deckY+.91,v,2*halfSpan,.10,.16,plankTint);
         box(0,deckY+.49,v,2*halfSpan-.08,.082,.095,beamTint);
@@ -386,7 +387,7 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
         topBetween(a,ay-.06,b,by-.06,width,.19,beamTint);
         for(let i=0;i<8;i++)
             topBetween(uAt(i/8)+.005,yAt(i/8),uAt((i+1)/8)-.005,yAt((i+1)/8),
-                width,.08,plankTint.map(tint=>tint*(.96+.075*Math.sin(i*2.2+side))));
+                width,.08,plankTint.map(tint=>tint*(.96+.075*Math.sin(i*2.2+side))),0,grainAcross);
         if(boxGeometry){
             const {vertices,indices,stride}=boxGeometry;
             for(let i=accessStart;i<objects.length;i++)accessSurfaces.push(accessSurface(vertices,indices,stride,objects[i].instance));
@@ -400,13 +401,13 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
             for(const v of [-.76,.76]){
                 const bottom=surface(footing,v)-.10;
                 if(top-bottom>.12)
-                    box(footing,(top+bottom)/2,v,.18,top-bottom,.18,beamTint);
+                    box(footing,(top+bottom)/2,v,.18,top-bottom,.18,beamTint,wood,0,grainVertical);
             }
         }
         for(const v of [-width/2+.065,width/2-.065]){
             const end=inside+(u-inside)*.79;
             const yEnd=deckY+(height-deckY)*.79;
-            box(end,yEnd+.41,v,.12,.82,.12,beamTint);
+            box(end,yEnd+.41,v,.12,.82,.12,beamTint,wood,0,grainVertical);
             if(side<0)topBetween(end,yEnd+.88,inside,deckY+.96,.14,.092,plankTint,v);
             else topBetween(inside,deckY+.96,end,yEnd+.88,.14,.092,plankTint,v);
         }
@@ -417,8 +418,10 @@ export function createRiverBridge(mode,watershed,meshIds,{floodRise=.30,style='t
 }
 
 function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style){
+    const gothic=style==='gothic';
+    const bond=gothic?2:1;
     const halfOpening=5.14;
-    const centerOffset=style==='gothic'?halfOpening*.36:0;
+    const centerOffset=gothic?halfOpening*.36:0;
     const radius=halfOpening+centerOffset;
     const ringThickness=.43;
     const footEnd=halfOpening+.92;
@@ -495,13 +498,21 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
 
     const objects=[],meshes=[],accessSurfaces=[];
     function mesh(id,tint,pattern,draw){
-        const positions=[],normals=[],triangles=[],accessIndices=[];
-        function face(a,b,c,d,access){
+        const positions=[],normals=[],uvs=[],triangles=[],accessIndices=[];
+        function face(corners,access=false,uv){
+            const [a,b,c]=corners;
             const ab=b.map((value,i)=>value-a[i]),ac=c.map((value,i)=>value-a[i]);
             const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+            const horizontal=Math.hypot(n[0],n[2]);
+            // Paving stays aligned across the lane joins. Wall courses follow
+            // the horizontal tangent and share a height datum around corners.
+            const mapped=uv??corners.map(([u,y,v])=>Math.abs(n[1])>=horizontal
+                ?[u,v]:[(n[2]*u-n[0]*v)/horizontal,y-springY]);
             const start=positions.length;
-            positions.push(a,b,c,d);normals.push(n,n,n,n);
-            triangles.push(start,start+1,start+2,start,start+2,start+3);
+            positions.push(...corners);uvs.push(...mapped);
+            for(let i=0;i<corners.length;i++)normals.push(n);
+            triangles.push(start,start+1,start+2);
+            if(corners.length===4)triangles.push(start,start+2,start+3);
             if(access)accessIndices.push(start,start+1,start+2,start,start+2,start+3);
         }
         function strip(sections,left,right,isAccess){
@@ -510,14 +521,14 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
                 return [[u,bottom,left],[u,bottom,right],[u,topLeft,left],[u,topRight,right]];
             };
             let [al,ar,at,ap]=corners(sections[0]);
-            face(al,ar,ap,at);
+            face([al,ar,ap,at]);
             for(const section of sections.slice(1)){
                 const [bl,br,bt,bp]=corners(section);
-                face(at,ap,bp,bt,isAccess?.(at[0],bt[0]));face(al,bl,br,ar);
-                face(ar,br,bp,ap);face(al,at,bt,bl);
+                face([at,ap,bp,bt],isAccess?.(at[0],bt[0]));face([al,bl,br,ar]);
+                face([ar,br,bp,ap]);face([al,at,bt,bl]);
                 [al,ar,at,ap]=[bl,br,bt,bp];
             }
-            face(ar,al,at,ap);
+            face([ar,al,at,ap]);
         }
         draw(face,strip);
         const low=[0,1,2].map(i=>Math.min(...positions.map(p=>p[i])));
@@ -531,7 +542,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
             const magnitude=Math.hypot(...n);
             vertices.set([
                 ...position.map((value,j)=>(value-middle[j])/size[j]),
-                ...n.map(value=>value/magnitude),position[0]*.35,position[1]*.35,
+                ...n.map(value=>value/magnitude),...uvs[i],
             ],i*8);
         }
         meshes.push({id,vertices,indices:new Uint32Array(triangles)});
@@ -539,7 +550,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
             axis[0]*length,0,axis[1]*length,0,
             0,height,0,0,
             across[0]*depth,0,across[1]*depth,0,
-            ...point(...middle),1,...tint,1,.89,0,pattern,0,
+            ...point(...middle),1,...tint,1,.89,0,pattern,bond,
         ];
         objects.push({mesh:id,instance});
         if(accessIndices.length)accessSurfaces.push(accessSurface(vertices,accessIndices,8,instance));
@@ -563,7 +574,7 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
     }
     const body=[{u:-footEnd,bottom:springY,top:deckAt(-footEnd)},...barrel,
         {u:footEnd,bottom:springY,top:deckAt(footEnd)}];
-    mesh(70,[.76,.73,.68],stone,(_,strip)=>{
+    mesh(70,gothic?[.68,.67,.64]:[.83,.77,.67],stone,(_,strip)=>{
         strip(body,-sideWall,sideWall,(start,end)=>end<=-halfOpening||start>=halfOpening);
         for(const support of supports){
             const a=support.side<0?-footEnd:halfOpening,b=support.side<0?-halfOpening:footEnd;
@@ -574,25 +585,33 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
     });
     // The arch barrel remains continuous behind the separate face stones.
     // Small radial joints expose its darker backing across the two façades.
-    mesh(71,[.88,.85,.79],31,(face)=>{
-        const stones=19,angleStep=Math.PI/stones;
+    mesh(71,gothic?[.82,.81,.76]:[.94,.865,.75],31,(face)=>{
+        const stones=gothic?23:19,angleStep=Math.PI/stones;
+        const arcMetres=radius*(gothic?Math.acos(centerOffset/radius)/(Math.PI/2):1);
+        const inner=.024;
+        function archFace(corners,uv,reverse){
+            face(reverse?corners.reverse():corners,false,reverse?uv.reverse():uv);
+        }
         for(const side of [-1,1])for(let i=0;i<stones;i++){
             const start=i*angleStep+.003,end=(i+1)*angleStep-.003;
             const angles=[start,(start+end)/2,end];
             const v=side*(sideWall+.045),back=side*(sideWall-.012);
-            const inside=angles.map(angle=>archPoint(angle,.024,v));
+            const inside=angles.map(angle=>archPoint(angle,inner,v));
             const outside=angles.map(angle=>archPoint(angle,ringThickness,v));
+            const depth=Math.abs(v-back);
             for(let j=0;j<2;j++){
+                const a=angles[j]*arcMetres,b=angles[j+1]*arcMetres;
                 const front=[inside[j],inside[j+1],outside[j+1],outside[j]];
-                face(...(side>0?front:front.reverse()));
+                archFace(front,[[a,inner],[b,inner],[b,ringThickness],[a,ringThickness]],side<0);
                 const lip=[inside[j],inside[j+1],[...inside[j+1].slice(0,2),back],[...inside[j].slice(0,2),back]];
-                face(...(side>0?lip.reverse():lip));
+                archFace(lip,[[a,0],[b,0],[b,depth],[a,depth]],side>0);
                 const shoulder=[outside[j],outside[j+1],[...outside[j+1].slice(0,2),back],[...outside[j].slice(0,2),back]];
-                face(...(side<0?shoulder.reverse():shoulder));
+                archFace(shoulder,[[a,0],[b,0],[b,depth],[a,depth]],side<0);
             }
             for(const j of [0,2]){
                 const edge=[inside[j],outside[j],[...outside[j].slice(0,2),back],[...inside[j].slice(0,2),back]];
-                face(...(side*(j===0?1:-1)>0?edge:edge.reverse()));
+                archFace(edge,[[inner,0],[ringThickness,0],[ringThickness,depth],[inner,depth]],
+                    side*(j===0?1:-1)<0);
             }
         }
     });
@@ -612,6 +631,25 @@ function createStoneBridge(mode,center,axis,across,point,surface,floodRise,style
         strip(ramp.map(section=>({...section,top:section.top.slice(0,2)})),-sideWall,0,isAccess);
         strip(ramp.map(section=>({...section,top:section.top.slice(1)})),0,sideWall,isAccess);
     }));
+    if(gothic)mesh(75,[.70,.69,.65],stone,face=>{
+        // Cutwaters grow from the pier outside the arch opening and taper
+        // back into the wall above the flow.
+        for(const {u,bottom} of supports)for(const side of [-1,1]){
+            const wall=side*(sideWall-.065),tip=side*(sideWall+1.12);
+            const outline=[[u-.43,wall],[u+.43,wall],[u,tip]];
+            if(side<0)outline.reverse();
+            const base=Math.min(bottom,...outline.map(([x,z])=>surface(x,z)))-.28;
+            const top=outline.map(([x,z])=>[x,z===wall?deckAt(x)-.27:
+                springY+(deckAt(x)-springY)*.63,z]);
+            const low=outline.map(([x,z])=>[x,base,z]);
+            for(let i=0;i<outline.length;i++){
+                const next=(i+1)%outline.length;
+                face([low[i],top[i],top[next],low[next]]);
+            }
+            face([...top].reverse());
+            face(low);
+        }
+    });
     const [left,right]=ramps;
     return {objects,meshes,accessSurfaces,style,focus:point(0,springY+archRise*.48),center,axis,span:halfOpening*2,width:deckWidth,
         deckProfile:barrel,

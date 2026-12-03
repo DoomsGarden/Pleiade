@@ -4,9 +4,9 @@ import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,chann
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.042';
-import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.049';
+import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.050';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.049';
+const VERSION='0.000.00.050';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -40,7 +40,7 @@ let activeBiome, drawAnchor, layoutRevision=0, drawnRevision=-1, drawnSignature=
 let watershed,shoreBaseObjects,shoreObjects,shoreBridge,bridgeBoxGeometry,bridgeStyle='timber',waterFbo,waterDepth,glassGroup;
 let climate=climateAt('summer','clear',0),leafStep=16,detached=null,lastDetachedAge=0;
 let windCasters=false,shadowWindStep=-1,shadowWind=0;
-const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja'};
+const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El pabellón de madera',house:'La casa de teja',storehouse:'El almacén de entramado'};
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
 const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
@@ -390,7 +390,12 @@ function resetCamera(){
  if(state.scene==='biomes'){
   const [x,rise,z,yaw,pitch,distance]=biomes[state.biome].view;
   camera={target:[x,activeBiome.height(x,z)+rise,z],yaw,pitch,distance};
- }else if(state.scene==='building')camera={target:[0,1.65,0],yaw:.72,pitch:.26,distance:14.5};
+ }else if(state.scene==='building'){
+  if(state.buildingForm==='storehouse'){
+   const portrait=innerWidth<innerHeight;
+   camera={target:[0,portrait?2.85:2.1,1.1],yaw:.42,pitch:.22,distance:portrait?19:16.5};
+  }else camera={target:[0,1.65,0],yaw:.72,pitch:.26,distance:14.5};
+ }
  else if(state.scene==='materials')camera={target:[4.3,1.4,-3.2],yaw:.49,pitch:.26,distance:7.2};
  else if(state.waterMode==='falls')camera={target:[-1.65,2.1,.0],yaw:2.53,pitch:.24,distance:24};
  else if(state.waterMode==='river')camera={target:[-1.7,1.2,-5.2],yaw:.79,pitch:.29,distance:20};

@@ -26,4 +26,6 @@ Cada ejecución elige una mejora comprobable, documenta la prueba y deja sus cam
 
 Los relevos se programan todos los días en ventanas escalonadas de ocho horas. Cada agente puede repartir sus ocho horas de descanso y dejar al relevo el estado del cambio, las pruebas y los bloqueos.
 
+Durante los turnos disponibles, los frentes compatibles avanzan en árboles de trabajo propios. Si un parche está en revisión o esperando CI, el relevo continúa con la siguiente tarea que pueda probarse de forma independiente. Para equilibrar las entregas, el seguimiento incluye mejoras de materiales, nuevas estructuras y actores visibles en el motor. Cada traspaso conserva la rama, un recorrido de prueba y el estado de revisión.
+
 Los parches públicos conservan el formato `0.000.00.NNN`. En cada múltiplo de diez, Vésper entrega primero a Lumen el informe preliminar y las evidencias. El informe para DoomsGarden se envía después de registrar la valoración de Lumen. El primer bloque abarca `0.000.00.011` a `0.000.00.020`. Incluye fallos corregidos y abiertos, mejoras medibles y las comprobaciones aún pendientes en GPU o Android.

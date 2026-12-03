@@ -39,12 +39,30 @@ float channelWetness(vec3 position){
  return edgeWet*spray;
 }
 """
- t=t[:at]+(material_light+water_profile+shore_material if name=='material' else common)+'\n'+t[at:]
+ t=t[:at]+(material_light+water_profile+shore_material+(shader_dir/'bridge_materials.glsl').read_text() if name=='material' else common)+'\n'+t[at:]
  if name=='material':
   t=t.replace('const vec3 lightDirection=vec3(-.4562,.7603,.4562);','uniform vec3 lightDirection;')
   t=t.replace('vec3(.074,.082,.067),sky(reflectRay)*2.05', 'vec3(.074,.082,.067)*mix(.12,1.0,uDaylight),atmosphereFog(reflectRay)*mix(.82,2.05,uDaylight)')
   t=t.replace('vec3(4.4,3.95,3.2)','uLightColor').replace('base*vec3(.35,.40,.20)','base*uLightColor*vec3(.08,.10,.06)')
   t=t.replace('float fog=1.0-exp','ambient*=uSkyAmbient;\n float fog=1.0-exp').replace('direct=mix(direct,vec3(.29,.36,.42),fog)','direct=mix(direct,atmosphereFog(normalize(worldPosition-uEye)),fog)')
+  t=t.replace('PBRSurface timberSurface(vec3 n){','PBRSurface bridgeTimber(PBRSurface,vec3,vec3,vec3,float);\nPBRSurface timberSurface(vec3 n){')
+  t=t.replace(''' if(objectDimensions.y>max(objectDimensions.x,objectDimensions.z)){p=p.yxz;an=an.yxz;}
+ else if(objectDimensions.z>objectDimensions.x){p=p.zxy;an=an.zxy;}''',''' // Timber can specify the cut axis. Existing meshes choose the longest edge.
+ bool marked=atlasView>.5&&atlasView<3.5;
+ float grainAxis=marked?atlasView:
+  objectDimensions.y>max(objectDimensions.x,objectDimensions.z)?2.0:
+  objectDimensions.z>objectDimensions.x?3.0:1.0;
+ if(grainAxis==2.0){p=p.yxz;an=an.yxz;}
+ else if(grainAxis==3.0){p=p.zxy;an=an.zxy;}''')
+  t=t.replace('return PBRSurface(exposure*(w.x*endGrain.base*endTone+w.y*faceA.base+w.z*faceB.base),',
+              'PBRSurface timber=PBRSurface(exposure*(w.x*endGrain.base*endTone+w.y*faceA.base+w.z*faceB.base),')
+  t=t.replace('w.x*endGrain.rough+w.y*faceA.rough+w.z*faceB.rough);',
+              'w.x*endGrain.rough+w.y*faceA.rough+w.z*faceB.rough);\n if(marked)return bridgeTimber(timber,p,w,n,seed);\n return timber;')
+  t=t.replace('''   } else if(layer>=6.5&&layer<12.5){''','''   } else if(abs(layer-8.0)<.5&&atlasView>.5&&atlasView<2.5){
+    material=bridgeMasonry(n,atlasView>1.5);
+   } else if(abs(layer-11.0)<.5&&atlasView>.5&&atlasView<2.5){
+    material=bridgeVoussoir(n,atlasView>1.5);
+   } else if(layer>=6.5&&layer<12.5){''')
   t=t.replace(' bool ground=',""" if(uShoreWaterMode>0){
   bool bank=surf.z>3.5&&surf.z<4.5;
   bool rock=(surf.z>8.5&&surf.z<9.5)||abs(layer-11.0)<.5;

@@ -45,4 +45,36 @@ for scene in (data['building'],data['snowCabin']):
    deck_underside=slope[13]+r*(signed_x-slope[12])-(slope[5]-r*slope[4])*.5
    gable_top=tip+(base-tip)*x/(gable[0]*.5)
    assert gable_top>=deck_underside, 'gable and roof deck must overlap across both slopes'
-print('PASS: mesh tiers, connected cabin roof, plant hierarchy and 20 Blender surface layers')
+storehouse=data['buildingForms']['storehouse']
+boxes=[]
+for obj in storehouse:
+ if obj['mesh']==data['meshIds']['box']:
+  instance=obj['instance']
+  model=np.array(instance[:16]).reshape(4,4).T
+  assert np.linalg.det(model[:3,:3])>0, 'storehouse boxes preserve face winding'
+  boxes.append((instance[22],model,np.linalg.inv(model)))
+
+def storehouse_solid(x,y,z):
+ point=np.array([x,y,z,1.])
+ return any(np.max(np.abs((inv@point)[:3]))<.4999 for _,_,inv in boxes)
+
+assert {material for material,_,_ in boxes}=={27,28,31}, 'reuse timber, masonry and stone'
+for x in np.linspace(-1.39,1.39,9):
+ for y in (.60,1.45,2.50,3.25):
+  for z in np.linspace(2.5,4.7,12):
+   assert not storehouse_solid(x,y,z), 'the cargo opening leads into the interior'
+assert storehouse_solid(1.48,1.45,4.2) and storehouse_solid(-1.48,1.45,4.2), 'jambs bound the opening'
+assert storehouse_solid(0,3.38,4.2), 'the lintel bounds the opening above'
+assert all(storehouse_solid(3.60,1.45,z) for z in np.linspace(-4.18,4.18,40)), 'the side wall closes every bay'
+assert all(storehouse_solid(x,1.45,-4.20) for x in np.linspace(-3.58,3.58,40)), 'the back wall remains closed'
+for x in (-1.38,0,1.38):
+ assert storehouse_solid(x,.48,4.28), 'the ramp overlaps the floor below the sill'
+ramp=next(m for layer,m,_ in boxes if layer==31 and m[2,3]>5)
+sill=ramp@np.array([-.5,.5,0,1.])
+toe=ramp@np.array([.5,.5,0,1.])
+assert np.allclose(sill[:3],[0,.50,4.23],atol=1e-5), 'the ramp joins the floor at cargo height'
+assert 0<(sill[1]-toe[1])/(toe[2]-sill[2])<.21, 'the ramp slope is below 21 percent'
+for z in (-4.65,0,4.65):
+ for x in np.linspace(-.11,.11,11):
+  assert storehouse_solid(x,5.69,z), 'cap and slopes close the ridge'
+print('PASS: mesh tiers, building geometry, plant hierarchy and 20 Blender surface layers')
