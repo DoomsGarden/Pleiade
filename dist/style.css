@@ -31,7 +31,8 @@
 
 #hall-controls {
   width: min(295px, calc(100vw - 40px));
-  max-height: min(51vh, 410px);
+  max-height: clamp(105px, calc(100vh - 372px), 360px);
+  max-height: clamp(105px, calc(100dvh - 372px), 360px);
   overflow: auto;
   padding: .56rem .75rem;
   color: #eef4e8;
