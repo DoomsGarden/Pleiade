@@ -232,6 +232,13 @@ float cloudDensity(vec3 p,float base,float top){
 }
 const float cloudReach=6000.0;
 const vec4 clearCloud=vec4(0.0,0.0,0.0,1.0);
+// Concentrate panorama rows near grazing rays through the curved shells.
+const float cloudPolarWeight=.65;
+float cloudCacheLatitude(float v){
+ float linear=(v-.5)*3.14159265359;
+ if(uPlanetRadiusMeters<=0.0)return linear;
+ return linear*(1.0-cloudPolarWeight+cloudPolarWeight*abs(v*2.0-1.0));
+}
 vec2 cloudHeights(int layer){return layer==0?vec2(900.0,1700.0):vec2(3200.0,3650.0);}
 vec2 cloudInterval(float y,float dy,vec2 heights){
  if(abs(dy)<.000001)return y>heights.x&&y<heights.y?vec2(0.0,cloudReach):vec2(0.0);
@@ -314,7 +321,13 @@ uniform sampler2D uCloudMap;
 uniform int uCloudCached;
 vec4 cachedCloud(vec3 direction){
  vec3 d=normalize(direction);vec2 size=vec2(textureSize(uCloudMap,0));
- vec2 at=vec2(fract(atan(d.z,d.x)/6.28318530718),asin(clamp(d.y,-1.0,1.0))/3.14159265359+.5)*size-.5;
+ float latitude=asin(clamp(d.y,-1.0,1.0))/3.14159265359;
+ if(uPlanetRadiusMeters>0.0){
+  // Invert the row transform used when rendering the panorama.
+  float linear=1.0-cloudPolarWeight;
+  latitude=2.0*latitude/(linear+sqrt(linear*linear+8.0*cloudPolarWeight*abs(latitude)));
+ }
+ vec2 at=vec2(fract(atan(d.z,d.x)/6.28318530718),latitude+.5)*size-.5;
  ivec2 base=ivec2(floor(at)),dim=ivec2(size);vec2 f=fract(at);
  ivec2 a=ivec2((base.x+dim.x)%dim.x,clamp(base.y,0,dim.y-1)),b=ivec2((base.x+1+dim.x)%dim.x,clamp(base.y+1,0,dim.y-1));
  return mix(mix(texelFetch(uCloudMap,a,0),texelFetch(uCloudMap,ivec2(b.x,a.y),0),f.x),mix(texelFetch(uCloudMap,ivec2(a.x,b.y),0),texelFetch(uCloudMap,b,0),f.x),f.y);

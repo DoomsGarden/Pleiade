@@ -62,6 +62,13 @@ float cloudDensity(vec3 p,float base,float top){
 }
 const float cloudReach=6000.0;
 const vec4 clearCloud=vec4(0.0,0.0,0.0,1.0);
+// Concentrate panorama rows near grazing rays through the curved shells.
+const float cloudPolarWeight=.65;
+float cloudCacheLatitude(float v){
+ float linear=(v-.5)*3.14159265359;
+ if(uPlanetRadiusMeters<=0.0)return linear;
+ return linear*(1.0-cloudPolarWeight+cloudPolarWeight*abs(v*2.0-1.0));
+}
 vec2 cloudHeights(int layer){return layer==0?vec2(900.0,1700.0):vec2(3200.0,3650.0);}
 vec2 cloudInterval(float y,float dy,vec2 heights){
  if(abs(dy)<.000001)return y>heights.x&&y<heights.y?vec2(0.0,cloudReach):vec2(0.0);
@@ -141,4 +148,4 @@ vec4 cloudVolume(vec3 origin,vec3 d,float distance){
  return vec4(accum,trans);
 }
 
-void main(){float lon=uv.x*6.28318530718,lat=(uv.y-.5)*3.14159265359;vec3 ray=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));frag=cloudVolume(uSkyObserver,ray,cloudReach);}
+void main(){float lon=uv.x*6.28318530718,lat=cloudCacheLatitude(uv.y);vec3 ray=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));frag=cloudVolume(uSkyObserver,ray,cloudReach);}

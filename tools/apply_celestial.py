@@ -6,7 +6,7 @@ cloud_prefix=common[:cloud_end]
 depth=(p/'tools/shaders/depth.glsl').read_text()
 shader_dir=p/'tools/shaders'
 water_profile=(shader_dir/'water_profile.glsl').read_text()
-s['cloud']='#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nin vec2 uv;out vec4 frag;\n'+cloud_prefix+"\nvoid main(){float lon=uv.x*6.28318530718,lat=(uv.y-.5)*3.14159265359;vec3 ray=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));frag=cloudVolume(uSkyObserver,ray,cloudReach);}"
+s['cloud']='#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nin vec2 uv;out vec4 frag;\n'+cloud_prefix+"\nvoid main(){float lon=uv.x*6.28318530718,lat=cloudCacheLatitude(uv.y);vec3 ray=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));frag=cloudVolume(uSkyObserver,ray,cloudReach);}"
 common=cloud_prefix+(p/'tools/shaders/cloud_cache.glsl').read_text()+common[cloud_end:]
 # Run after prepare_assets.py, which produces the base shaders.
 for name in ['material','composite']:
