@@ -16,6 +16,7 @@ uniform float uWorldSeed;
 uniform float uCloudAmount;
 uniform float uCloudTime;
 uniform vec3 uSkyObserver;
+uniform float uPlanetRadiusMeters;
 float skyHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uWorldSeed)*43758.5453);}
 float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float moonRelief(vec3 p){
@@ -38,8 +39,16 @@ vec3 pointStars(vec3 q){
  sum+=tint*flux*(exp(-.5*distance*distance)+.018*star.z*exp(-.04*distance*distance));}
  return sum;
 }
+float cloudRadialDelta(vec3 p,float altitude){
+ return (p.y-altitude)*(2.0*uPlanetRadiusMeters+p.y+altitude)+dot(p.xz,p.xz);
+}
+float cloudAltitude(vec3 p){
+ if(uPlanetRadiusMeters<=0.0)return p.y;
+ float radius=uPlanetRadiusMeters,delta=cloudRadialDelta(p,0.0);
+ return delta/(sqrt(radius*radius+delta)+radius);
+}
 float cloudDensity(vec3 p,float base,float top){
- float height=(p.y-base)/(top-base);if(height<=0.0||height>=1.0)return 0.0;
+ float height=(cloudAltitude(p)-base)/(top-base);if(height<=0.0||height>=1.0)return 0.0;
  vec3 wind=base<2000.0?vec3(.006,0.0,.0025):vec3(.009,0.0,-.002);
  vec3 q=p*.0012+wind*uCloudTime;
  vec3 detail=q*2.7+vec3(.002,.005,-.005)*uCloudTime;
@@ -54,17 +63,34 @@ vec2 cloudInterval(float y,float dy,vec2 heights){
  vec2 hits=(heights-y)/dy;
  return clamp(vec2(min(hits.x,hits.y),max(hits.x,hits.y)),0.0,cloudReach);
 }
-vec4 cloudVolume(vec3 origin,vec3 d,float distance){
- if(uCloudAmount<=0.0)return clearCloud;
- vec3 accum=vec3(0.0);float trans=1.0;
- // A bounded atmospheric volume: two height layers, integrated front to back.
- for(int layer=0;layer<2;layer++){
- vec2 heights=cloudHeights(d.y>=0.0?layer:1-layer),interval=cloudInterval(origin.y,d.y,heights);
- float end=min(distance,interval.y);if(end<=interval.x)continue;
+vec2 cloudSphereRoots(float b,float c){
+ float discriminant=b*b-c;
+ if(discriminant<=0.0)return vec2(0.0);
+ float root=sqrt(discriminant);
+ float q=-b+(b<0.0?root:-root);
+ float other=c/q;
+ return vec2(min(q,other),max(q,other));
+}
+vec4 cloudShell(vec3 origin,float b,vec2 heights,float reach){
+ vec2 outer=clamp(cloudSphereRoots(b,cloudRadialDelta(origin,heights.y)),0.0,reach);
+ vec2 inner=clamp(cloudSphereRoots(b,cloudRadialDelta(origin,heights.x)),0.0,reach);
+ if(inner.y<=inner.x)return vec4(outer,0.0,0.0);
+ return vec4(outer.x,min(outer.y,inner.x),max(outer.x,inner.y),outer.y);
+}
+ivec2 cloudSamples(vec4 intervals){
+ vec2 lengths=max(intervals.yw-intervals.xz,vec2(0.0));
+ if(lengths.x==0.0)return ivec2(0,24);
+ if(lengths.y==0.0)return ivec2(24,0);
+ int first=int(clamp(floor(24.0*lengths.x/(lengths.x+lengths.y)+.5),1.0,23.0));
+ return ivec2(first,24-first);
+}
+void marchCloud(vec3 origin,vec3 d,float distance,vec2 heights,vec2 interval,int count,inout vec3 accum,inout float trans){
+ float end=min(distance,interval.y);if(end<=interval.x)return;
  // Keep the same samples up to the last, possibly partial, step.
- float stepSize=(interval.y-interval.x)/24.0;
+ float stepSize=(interval.y-interval.x)/float(count);
  float jitter=.25+.5*skyHash(floor(d*2000.0));
  for(int i=0;i<24;i++){
+ if(i>=count)break;
  float start=interval.x+float(i)*stepSize;
  float segment=min(stepSize,end-start);if(segment<=0.0)break;
  vec3 pos=origin+d*(start+jitter*segment);
@@ -75,9 +101,40 @@ vec4 cloudVolume(vec3 origin,vec3 d,float distance){
  // The cloud samples already estimate local extinction toward the light.
  vec3 scatter=vec3(.10,.14,.20)*uCloudAmbient+uCloudLightColor*.16*(light+.35*forward);
  accum+=trans*alpha*scatter;trans*=1.0-alpha;if(trans<.015)break;
- }}return vec4(accum,trans);
+ }
 }
-uniform float uPlanetRadiusMeters;
+vec4 cloudVolume(vec3 origin,vec3 d,float distance){
+ if(uCloudAmount<=0.0)return clearCloud;
+ vec3 accum=vec3(0.0);float trans=1.0;
+ if(uPlanetRadiusMeters<=0.0){
+  for(int layer=0;layer<2;layer++){
+   vec2 heights=cloudHeights(d.y>=0.0?layer:1-layer);
+   marchCloud(origin,d,distance,heights,cloudInterval(origin.y,d.y,heights),24,accum,trans);
+  }
+  return vec4(accum,trans);
+ }
+ if(cloudAltitude(origin)+min(distance,cloudReach)<cloudHeights(0).x)return clearCloud;
+ float delta=cloudRadialDelta(origin,0.0),b=dot(origin,d)+uPlanetRadiusMeters*d.y;
+ if(delta<0.0&&b<0.0)return clearCloud;
+ vec2 planet=cloudSphereRoots(b,delta);
+ float reach=b<0.0&&planet.y>0.0?min(cloudReach,max(planet.x,0.0)):cloudReach;
+ vec4 lower=cloudShell(origin,b,cloudHeights(0),reach),upper=cloudShell(origin,b,cloudHeights(1),reach);
+ vec2 intervals[4]=vec2[4](lower.xy,lower.zw,upper.xy,upper.zw);
+ ivec4 samples=ivec4(cloudSamples(lower),cloudSamples(upper));
+ // A tangent can traverse the same shell twice. Integrate the nonempty pieces in ray order.
+ for(int segment=0;segment<4;segment++){
+  int nearest=-1;
+  float start=distance;
+  for(int index=0;index<4;index++){
+   vec2 span=intervals[index];
+   if(span.x<span.y&&span.x<start){nearest=index;start=span.x;}
+  }
+  if(nearest<0||trans<.015)break;
+  marchCloud(origin,d,distance,cloudHeights(nearest/2),intervals[nearest],samples[nearest],accum,trans);
+  intervals[nearest]=vec2(0.0);
+ }
+ return vec4(accum,trans);
+}
 vec4 planetHorizon(vec3 origin){
  float height=max(origin.y,0.0),radius=uPlanetRadiusMeters;
  vec3 radial=vec3(origin.x,radius+height,origin.z);

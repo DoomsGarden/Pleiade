@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.055';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.056';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.055';
+const VERSION='0.000.00.056';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -655,7 +655,7 @@ function updateCloudCache(c){
  const observer=flight?c.eye.map((position,i)=>Math.round(position/cell[i])*cell[i]):c.eye;
  // A running sky uses the same four updates per second as weather animation.
  const skyTime=skyRunning&&!state.paused?null:Math.floor(world.elapsedDays*world.daySeconds*4);
- const key=JSON.stringify([world.seed,world.moonPhase,world.moonPeriod,world.latitude,cloudAmount,world.daySeconds,skyTime,Math.floor(state.time*4)]);
+ const key=JSON.stringify([world.seed,world.moonPhase,world.moonPeriod,world.latitude,world.planetRadiusMeters??0,cloudAmount,world.daySeconds,skyTime,Math.floor(state.time*4)]);
  if(key===cloudKey){
   if(observer.every((value,i)=>value===cloudOrigin[i]))return;
   if(flight&&state.time-cloudBuiltAt<.12)return;

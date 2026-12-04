@@ -687,6 +687,17 @@ pleiade.setTime(weatherTime+.3);
 assert.equal(pleiade.world.elapsedDays,stationarySky);
 assert.equal(uniformWrites.get('uCloudTime'),weatherTime+.3);
 assert.equal(pleiade.report().cloudCache.updates,cloudUpdates+1,'cloud motion advances while the celestial clock is stopped');
+{
+ const radius=el('planet-radius');
+ assert.equal(radius.value,'');
+ const updates=pleiade.report().cloudCache.updates;
+ radius.value='100000';radius.onchange();pleiade.render();
+ assert.equal(pleiade.report().cloudCache.updates,updates+1,'planet radius invalidates the cloud panorama');
+ radius.onchange();pleiade.render();
+ assert.equal(pleiade.report().cloudCache.updates,updates+1,'the same radius reuses the updated panorama');
+ radius.value='';radius.onchange();pleiade.render();
+ assert.equal(pleiade.report().cloudCache.updates,updates+2,'removing the radius restores the planar panorama');
+}
 console.log('PASS cloud-cache reuse, camera rotation, altitude/time invalidation, reference and disabled modes.');
 
 pleiade.useScene('shore');

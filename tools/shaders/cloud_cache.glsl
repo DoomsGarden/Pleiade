@@ -18,6 +18,10 @@ vec3 skyRadiance(vec3 origin,vec3 direction){
 }
 vec4 cloudToSurface(vec3 origin,vec3 ray,float distance){
  if(uCloudAmount<=0.0)return clearCloud;
+ if(uPlanetRadiusMeters>0.0){
+  if(uCloudCached!=0&&distance>=cloudReach)return cachedCloud(ray);
+  return cloudVolume(origin,ray,distance);
+ }
  vec2 lower=cloudInterval(origin.y,ray.y,cloudHeights(0));
  vec2 upper=cloudInterval(origin.y,ray.y,cloudHeights(1));
  bool hitsLower=lower.x<lower.y,hitsUpper=upper.x<upper.y;

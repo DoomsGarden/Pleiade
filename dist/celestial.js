@@ -72,22 +72,67 @@ export function starAtlas(w,width=512,height=256){
  if(power>data[k+2]){data[k]=ra;data[k+1]=dec;data[k+2]=power;data[k+3]=t;}}
  return data;
 }
+const cloudReach=6000;
+const radialDelta=(p,radius)=>p[1]*(2*radius+p[1])+p[0]*p[0]+p[2]*p[2];
+// The ray is normalized. Recover the close root from the product of the two roots.
+function sphereInterval(b,y,radius,height,horizontalSquared){
+ const c=(y-height)*(2*radius+y+height)+horizontalSquared;
+ const discriminant=b*b-c;
+ if(discriminant<=0)return null;
+ const root=Math.sqrt(discriminant);
+ const q=-b-(b<0?-root:root),other=c/q;
+ return [Math.min(q,other),Math.max(q,other)];
+}
 // Coarse light-path estimate for this small scene, not a cloud shadow map.
 export function cloudTransmission(w,d,coverage,origin=[0,0,0],time=0){
- if(coverage<=0)return 1;if(d[1]<=0)return 0;
+ if(coverage<=0)return 1;
+ const radius=w.planetRadiusMeters;
+ if(!radius&&d[1]<=0)return 0;
+ const y=origin[1];
+ let limit=cloudReach,horizontalSquared=0,b=0;
+ if(radius){
+  horizontalSquared=origin[0]*origin[0]+origin[2]*origin[2];
+  b=origin[0]*d[0]+(radius+y)*d[1]+origin[2]*d[2];
+  if(b<0){
+   const solid=sphereInterval(b,y,radius,0,horizontalSquared);
+   if(solid&&solid[1]>0){
+    limit=Math.min(limit,Math.max(0,solid[0]));
+    if(limit===0)return 0;
+   }
+  }
+ }
  const fract=x=>x-Math.floor(x),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{let t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
  const hash=p=>fract(Math.sin(p[0]*127.1+p[1]*311.7+p[2]*74.7+w.seed%65536)*43758.5453);
  const noise=p=>{const cell=p.map(Math.floor),f=p.map(x=>{let t=fract(x);return t*t*(3-2*t);});let v=[];for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++)v.push(hash([cell[0]+x,cell[1]+y,cell[2]+z]));return mix(mix(mix(v[0],v[1],f[0]),mix(v[2],v[3],f[0]),f[1]),mix(mix(v[4],v[5],f[0]),mix(v[6],v[7],f[0]),f[1]),f[2]);};
  let optical=0;
  for(const [base,top,windX,windZ] of [[900,1700,.006,.0025],[3200,3650,.009,-.002]]){
-  const entry=Math.max(0,(base-origin[1])/d[1]),end=Math.min(6000,(top-origin[1])/d[1]);
-  if(end<=entry)continue;
-  const step=(end-entry)/8;
+  let entry,end,gapStart=Infinity,gap=0;
+  if(radius){
+   const outer=sphereInterval(b,y,radius,top,horizontalSquared);
+   if(!outer)continue;
+   entry=Math.max(0,outer[0]);end=Math.min(limit,outer[1]);
+   if(end<=entry)continue;
+   const inner=sphereInterval(b,y,radius,base,horizontalSquared);
+   if(inner){
+    gapStart=clamp(inner[0],entry,end);
+    gap=clamp(inner[1],entry,end)-gapStart;
+   }
+  }else{
+   entry=Math.max(0,(base-y)/d[1]);
+   end=Math.min(cloudReach,(top-y)/d[1]);
+  }
+  // Even if the inner sphere splits the shell, keep eight samples across its occupied length.
+  const step=(end-entry-gap)/8;
+  if(step<=0)continue;
   for(let i=0;i<8;i++){
-   const point=origin.map((v,j)=>v+d[j]*(entry+(i+.5)*step));
+   let sample=entry+(i+.5)*step;
+   if(sample>=gapStart)sample+=gap;
+   const point=[origin[0]+d[0]*sample,y+d[1]*sample,origin[2]+d[2]*sample];
    const q=[point[0]*.0012+windX*time,point[1]*.0012,point[2]*.0012+windZ*time];
    const detail=[q[0]*2.7+.002*time,q[1]*2.7+.005*time,q[2]*2.7-.005*time];
-   const h=(point[1]-base)/(top-base),shape=noise(q)*.7+noise(detail)*.3;
+   const delta=radius?radialDelta(point,radius):0;
+   const altitude=radius?delta/(Math.sqrt(radius*radius+delta)+radius):point[1];
+   const h=(altitude-base)/(top-base),shape=noise(q)*.7+noise(detail)*.3;
    optical+=smooth(1-coverage*.7,1-coverage*.7+.17,shape)*smooth(0,.18,h)*(1-smooth(.65,1,h))*.004*step;
   }
  }

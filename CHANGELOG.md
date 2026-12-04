@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.056 — capas de nubes alrededor del planeta
+
+- Con **Radio planetario (m)** activo, las nubes siguen la curvatura. Un rayo rasante puede entrar en una capa, salir y volver a entrar conforme cambia su distancia al centro del planeta. El cálculo respeta la distancia a las superficies.
+- La atenuación de la luz usa las mismas alturas y radios. Cambiar el radio actualiza la caché de nubes. Los mundos sin radio conservan las capas planas.
+
+---
+
 # Versión de prueba 0.000.00.055 — horizonte del planeta ficticio
 
 - El nuevo **Radio planetario (m)** de **Cielo y mundo** permite ver cómo el horizonte desciende al ascender y deja al descubierto los astros. El fondo y los reflejos del agua y del vidrio comparten el cálculo desde su punto de observación.

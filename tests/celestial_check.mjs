@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
-import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,TAU} from '../dist/celestial.js';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU} from '../dist/celestial.js';
 const a=generateWorld(12345),b=generateWorld(12345),other=generateWorld(99);
 assert.deepEqual(a,b);assert.notDeepEqual(a.stars,other.stars);assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(a))),a);
 for(const seed of [0,1,4294967295])assert.equal(validateWorld(generateWorld(seed)).stars.length,1800);
@@ -49,4 +49,36 @@ console.log('PASS deterministic catalogues, distinct seeds, export/import, valid
  console.log('PASS: satellite period edits preserve direction and phase at up to 10 million days, change future motion, and round-trip through world v1.');
 }
 
-const {cloudTransmission}=await import('../dist/celestial.js');let w=generateWorld(12345);assert.equal(cloudTransmission(w,[0,1,0],0),1);let previous=1;for(let c=0;c<=1;c+=.05){const t=cloudTransmission(w,[.2,.9,.1],c);assert(t>=0&&t<=previous+1e-12);previous=t;}console.log('PASS cloud transmission bounded, clear-sky identity and monotonic coverage.');
+let w=generateWorld(12345);assert.equal(cloudTransmission(w,[0,1,0],0),1);let previous=1;for(let c=0;c<=1;c+=.05){const t=cloudTransmission(w,[.2,.9,.1],c);assert(t>=0&&t<=previous+1e-12);previous=t;}console.log('PASS cloud transmission bounded, clear-sky identity and monotonic coverage.');
+
+{
+ const radius=100_000;
+ const globe={...w,planetRadiusMeters:radius};
+ const horizontal=[1,0,0];
+ assert.equal(cloudTransmission(w,horizontal,1,[0,880,0]),0,'the legacy horizon test stays flat');
+ assert.equal(cloudTransmission(globe,horizontal,1),1,'a ground tangent cannot reach the clouds within 6 km');
+ assert.equal(cloudTransmission(globe,[0,-1,0],1),0,'the body occludes an inward ray at the surface');
+ assert.equal(cloudTransmission(globe,[0,-1,0],0),1,'zero cloud coverage remains identity');
+ assert(Math.abs(cloudTransmission(globe,[0,1,0],1)-cloudTransmission(w,[0,1,0],1))<1e-12);
+ assert(cloudTransmission(globe,[0,1,0],1,[0,-.2,0])<1,'a rising ray just below the datum still enters the atmosphere');
+
+ const nearLowerCloud=cloudTransmission(globe,horizontal,1,[0,880,0]);
+ assert(nearLowerCloud>0&&nearLowerCloud<.9,'the same horizontal ray can enter the lower curved shell');
+ assert.equal(cloudTransmission({...globe,planetRadiusMeters:100_000_000},horizontal,1,[0,880,0]),1);
+
+ // Aim the same ray so the closest point is tangent to one spherical boundary at 3.3 km.
+ function tangentTo(height, offset){
+  const closest=3300,boundary=radius+height,originRadius=Math.hypot(boundary,closest);
+  return cloudTransmission(globe,[boundary/originRadius,-closest/originRadius,0],
+                           1,[0,originRadius-radius+offset,0]);
+ }
+ for(const [base,top] of [[900,1700],[3200,3650]]){
+  assert.equal(tangentTo(top,0),1,'a tangent touches the outer shell with zero optical thickness');
+  assert.equal(tangentTo(top,25),1);
+  assert(tangentTo(top,-25)<.95,'a ray just inside the outer shell has nonzero optical thickness');
+  const left=tangentTo(base,-.001),exact=tangentTo(base,0),right=tangentTo(base,.001);
+  assert(exact>0&&exact<.99);
+  assert(Math.max(Math.abs(left-exact),Math.abs(right-exact))<.001,'splitting at the inner shell is continuous');
+ }
+ console.log('PASS: curved cloud attenuation at both shell boundaries, tangents, planet occlusion, and 6 km reach.');
+}

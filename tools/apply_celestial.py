@@ -1,7 +1,7 @@
 from pathlib import Path
 import json
 p=Path(__file__).resolve().parents[1]; path=p/'dist/assets/shaders.json';s=json.loads(path.read_text()); common=(p/'tools/shaders/celestial.glsl').read_text()
-cloud_end=common.index('uniform float uPlanetRadiusMeters;')
+cloud_end=common.index('vec4 planetHorizon(')
 cloud_prefix=common[:cloud_end]
 depth=(p/'tools/shaders/depth.glsl').read_text()
 shader_dir=p/'tools/shaders'
