@@ -1,14 +1,14 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.056';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.057';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
 import {moveDetached,plantContact} from './plant_contact.js';
-import {ceiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.053';
-import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
+import {ceiling,planetaryCeiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.057';
+import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.056';
+const VERSION='0.000.00.057';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -371,7 +371,7 @@ function useScene(name){
  if(name!=='materials')detached=null;
  const activeScene=inHall()?'hall':name;
  document.querySelectorAll('[data-scene]').forEach(button=>{let active=button.dataset.scene===activeScene;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active);});
- layoutRevision++;drawAnchor=null;shadowDirty=true;resetCamera();
+ layoutRevision++;drawAnchor=null;shadowDirty=true;resetCamera();syncInspectionAltitude();
 }
 function setWaterMode(mode){
  if(!waterModes.includes(mode))return;
@@ -471,6 +471,45 @@ function surfaceAt(x,z){
  }
  return 0;
 }
+function worldFlightCeiling(sky=world,anchor=flightAnchor){
+ return anchor.flightAltitudeLimit(sky.planetRadiusMeters===undefined?ceiling:planetaryCeiling);
+}
+function flightCeiling(sky=world,anchor=flightAnchor){
+ return inHall()?hallCeiling:worldFlightCeiling(sky,anchor);
+}
+function inspectionAltitude(){return Math.min(flightAltitude,flightCeiling());}
+function showInspectionHeight(altitude){
+ const scale=inHall()?100:10;
+ const label=Math.round(altitude*scale)/scale+' m';
+ if($('altitude-label').textContent!==label)$('altitude-label').textContent=label;
+}
+function syncInspectionAltitude(){
+ flightAltitude=Math.min(flightAltitude,worldFlightCeiling());
+ const input=$('flight-altitude');
+ input.max=flightCeiling();
+ input.step=inHall()?'any':'1';
+ input.value=inspectionAltitude();
+ showInspectionHeight(inspectionAltitude());
+}
+function inspectAt(altitude){
+ endFlight();
+ flightAltitude=Math.max(2,Math.min(flightCeiling(),altitude));
+ skyView=true;
+ syncInspectionAltitude();
+}
+function showFlightHeight(altitude){
+ const label=Math.round(altitude)+' m';
+ if($('flight-height').textContent!==label)$('flight-height').textContent=label;
+}
+function fitFlightAltitude(anchor=flightAnchor,limit=flightCeiling()){
+ if(!flight)return;
+ const eye=flight.position.relativeTo(flightAnchor);
+ const altitude=Math.min(eye[1],limit);
+ if(anchor!==flightAnchor||altitude!==eye[1]){
+  flight.position=anchor.translated([eye[0],altitude,eye[2]]);
+  showFlightHeight(altitude);
+ }
+}
 function beginFlight(){
  if(!state.ready||flight)return;
  const {eye,forward}=cameraFrame();
@@ -478,7 +517,7 @@ function beginFlight(){
  const yaw=fromInspection?camera.yaw:Math.atan2(forward[0],forward[2]);
  const pitch=fromInspection?camera.pitch:Math.atan2(forward[1],Math.hypot(forward[0],forward[2]));
  clearPointerState();
- const start=fly(eye,yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,inHall()?hallCeiling:ceiling);
+ const start=fly(eye,yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,flightCeiling());
  flight={position:flightAnchor.translated(start),yaw,pitch,
   previousView:{skyView,underwater:state.underwater}};
  state.underwater=false;$('dive').textContent='Mirar bajo el agua';skyView=false;
@@ -486,7 +525,7 @@ function beginFlight(){
  cloudBuiltAt=-Infinity;
  $('flight-controls').hidden=false;$('orbit-controls').hidden=true;
  $('fly').setAttribute('aria-pressed','true');
- $('flight-height').textContent=Math.round(start[1])+' m';
+ showFlightHeight(start[1]);
 }
 function flightEdge(){
  return inHall()?hallBounds:state.scene==='biomes'?43:state.scene==='shore'?45:15;
@@ -503,11 +542,10 @@ function advanceFlight(dt){
  const held=command=>flightKeys.has(command)||touch.includes(command);
  const axis=(positive,negative)=>Number(held(positive))-Number(held(negative));
  const eye=flight.position.relativeTo(flightAnchor);
- const next=fly(eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,inHall()?hallCeiling:ceiling);
+ const next=fly(eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,flightCeiling());
  const movement=math.sub(next,eye);
  if(movement.some(value=>value!==0))flight.position=flight.position.translated(movement);
- const text=Math.round(next[1])+' m';
- if($('flight-height').textContent!==text)$('flight-height').textContent=text;
+ showFlightHeight(next[1]);
 }
 function projectedFrame(eye,v,atmospheric=false){
  const depthRange=atmospheric?flightLimits(eye[1]):[.1,250];
@@ -534,10 +572,9 @@ function cameraFrame(){
  }
  if(skyView){
   const [x,,z]=camera.target;
-  const eye=[x,Math.max(flightAltitude,surfaceAt(x,z)+flightClearance),z];
+  const eye=[x,Math.max(inspectionAltitude(),surfaceAt(x,z)+flightClearance),z];
   if(inHall())clampHallEye(eye);
-  const label=Math.round(eye[1]*10)/10+' m';
-  if($('altitude-label').textContent!==label)$('altitude-label').textContent=label;
+  showInspectionHeight(eye[1]);
   return atmosphericFrame(eye,camera.yaw,camera.pitch);
  }
  const cp=Math.cos(camera.pitch);
@@ -624,7 +661,7 @@ function syncCelestialControls(){
 function restoreWorldSettings(w){
  const {climate:settings,...sky}=validateWorld(w);
  const anchor=readFlightAnchor(sky.flightAnchor);
- if(flight)flight.position=anchor.translated(flight.position.relativeTo(flightAnchor));
+ if(flight)fitFlightAltitude(anchor,flightCeiling(sky,anchor));
  flightAnchor=anchor;
  world=sky;
  if(settings){
@@ -632,7 +669,7 @@ function restoreWorldSettings(w){
   setClimate(settings.season,settings.weather,false);
  }
 }
-function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncCelestialControls();saveWorld();}
+function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncCelestialControls();syncInspectionAltitude();saveWorld();}
 function skyUniforms(p,c,observer=c.eye){
  uf(p,'uSkyPixelAngle',2*Math.tan(opticalFov*Math.PI/360)/canvas.height);
  uf(p,'uWorldSeed',world.seed%65536);uf(p,'uCloudAmount',cloudAmount);
@@ -743,7 +780,7 @@ function flightReport(){
  const eye=flight.position.relativeTo(flightAnchor);
  return {eye,yaw:flight.yaw,pitch:flight.pitch,depthRange:flightLimits(eye[1]),...flight.position.toJSON()};
 }
-function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude,opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
+function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
  const view=flight||camera;
  const atmospheric=flight!==null||skyView;
@@ -822,16 +859,21 @@ function setupUI(){
  planetRadius.onchange=()=>{
   try{
    const radius=planetRadius.validity?.badInput?NaN:planetRadius.value===''?undefined:Number(planetRadius.value);
-   if(setPlanetRadius(world,radius))saveWorld();
+   if(setPlanetRadius(world,radius)){
+    fitFlightAltitude();
+    syncInspectionAltitude();
+    saveWorld();
+   }
   }catch(error){toast(error.message);}
   planetRadius.value=world.planetRadiusMeters??'';
  };
  syncCelestialControls();
+ syncInspectionAltitude();
  $('turbidity').oninput=()=>{turbidity=Number($('turbidity').value);};
  $('cloud-reuse').onchange=()=>{cloudReuse=$('cloud-reuse').checked;};
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};
  $('clouds').onchange=saveWorld;
- $('flight-altitude').oninput=()=>{endFlight();flightAltitude=Number($('flight-altitude').value);skyView=true;$('altitude-label').textContent=flightAltitude+' m';};
+ $('flight-altitude').oninput=()=>inspectAt(Number($('flight-altitude').value));
  $('optical-fov').oninput=()=>setOpticalFov(Number($('optical-fov').value));
  $('look-sky').onclick=()=>{endFlight();skyView=!skyView;camera.pitch=.45;};
  $('sky-run').onchange=()=>{skyRunning=$('sky-run').checked;saveWorld();};
@@ -978,7 +1020,7 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
  for(const name of ['ground','bark','rock']){let bytes=new Uint8Array(await fetchData('assets/'+name+'.rgba','buffer'));for(let i=0;i<2;i++){let t=texture(512,512,i===0?gl.SRGB8_ALPHA8:gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,bytes.subarray(i*512*512*4,(i+1)*512*512*4),true);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);materialTextures.push(t);}}
  gl.useProgram(programs.material.id);['uGroundColor','uGroundNormal','uBarkColor','uBarkNormal','uRockColor','uRockNormal'].forEach((name,i)=>ui(programs.material,name,5+i));ui(programs.material,'uVisibility',11);visibilityTexture=texture(1,1,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));bind(visibilityTexture,11);
  gl.useProgram(programs.composite.id);['uDirect','uAmbient','uDepth','uNormal'].forEach((n,i)=>ui(programs.composite,n,i));emptyVAO=gl.createVertexArray();sceneFbo=gl.createFramebuffer();shadowFbo=gl.createFramebuffer();waterFbo=gl.createFramebuffer();resizeShadow();resize();uploadStars();if(params.has('hall')&&sceneData.buildingForms.hall)setBuildingForm('hall');else useScene('shore');state.ready=true;render();$('status').hidden=true;$('state').textContent='Local';statTime=performance.now();frameRequest=requestAnimationFrame(tick);
- window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){endFlight();cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));flightAltitude=Math.max(2,Math.min(ceiling,altitude));setOpticalFov(fov);skyView=true;},get camera(){return camera;},get hallTrial(){return inHall()?{...hallTrial,effect:hallTrial.effect&&{...hallTrial.effect}}:null;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
+ window.pleiade={state,report,render,gl,useScene,useBiome,setWaterMode,setBuildingForm,setClimate,impact,applyWorld,importWorldText,get world(){return world;},setAtmosphere({clouds=0,altitude=2,fov=62,reuse=true}={}){cloudReuse=reuse;cloudAmount=Math.max(0,Math.min(1,clouds));inspectAt(altitude);setOpticalFov(fov);},get camera(){return camera;},get hallTrial(){return inHall()?{...hallTrial,effect:hallTrial.effect&&{...hallTrial.effect}}:null;},setQuality,setTime(t){state.paused=true;state.time=state.waveTime=t;render();},readPixels(){render();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;}};
  if(params.has('test'))import('./test.js').then(m=>m.run(window.pleiade)).catch(fail);
 }
 start().catch(fail);

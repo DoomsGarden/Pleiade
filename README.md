@@ -13,7 +13,7 @@ La demo nativa de C++ se distribuyó en un paquete x64 con SDL2, materiales y lo
 - En **Ajustes → Estación y clima** se puede seleccionar la estación, el tipo de precipitación y la cobertura de nubes. Elegir lluvia o nieve con el cielo despejado propone una cobertura del 70 %. La precipitación empieza sobre el 40 % de cobertura y gana intensidad hasta el 95 %. Puedes mantener el reloj celeste detenido mientras cambian las nubes. En **Materiales**, el mismo panel permite desprender una rama de prueba y restaurarla.
 - **Ajustes → Cielo y mundo → Exportar mundo** guarda la semilla, el reloj, los astros y el clima en un archivo JSON. **Importar mundo** recupera esos valores en otro equipo. El visor también restaura el clima al reabrir el mundo activo en el mismo navegador.
 - En **Cielo y mundo**, cambia el **Periodo orbital del satélite** para acelerar o ralentizar su órbita. El valor se mide en días del mundo y se guarda al confirmarlo. Al ajustar el periodo, el satélite conserva su posición y recorre la órbita a la nueva velocidad conforme avanza el reloj.
-- En **Cielo y mundo**, **Radio planetario (m)** activa el horizonte curvo con un valor entre 100.000 y 100.000.000 m. Al ascender, el horizonte baja y deja ver parte del cielo bajo la horizontal local. Con el radio activo, las dos capas de nubes siguen la curvatura y conservan sus alturas y espesores. La luz, la niebla de las superficies y los reflejos muestrean esas capas. El ajuste se guarda con el mundo. Si vacías el campo, el visor recupera el horizonte y las capas planas. La parcela y el techo de vuelo conservan su escala local.
+- En **Cielo y mundo**, **Radio planetario (m)** activa el horizonte curvo con un valor entre 100.000 y 100.000.000 m. Al ascender, el horizonte baja y deja ver parte del cielo bajo la horizontal local. Con el radio activo, las dos capas de nubes siguen la curvatura y conservan sus alturas y espesores. La luz, la niebla de las superficies y los reflejos muestrean esas capas. El ajuste se guarda con el mundo. Si vacías el campo, el visor recupera el horizonte y las capas planas.
 
 Las sombras suavizadas atenúan el borde de cobertura y estabilizan la corrección en superficies rasantes. En C++, la cámara estratégica concentra la resolución cerca del jugador y las muestras de contacto cubren dos distancias.
 
@@ -61,6 +61,8 @@ PLEIADE_ANDROID_MOCK=1 node tests/runtime_check.mjs
 ### Vuelo atmosférico · candidato `0.000.00.019`
 
 En **Ajustes → Cielo y mundo → Volar por la escena**, la cámara toma la posición y dirección actuales. Mantén **WASD** para desplazarte y **E/Q** para subir o bajar. Arrastra para mirar. En pantalla táctil se pueden mantener pulsados los controles de movimiento y arrastrar la vista con otro dedo. **Salir del vuelo** o Esc recupera la cámara anterior.
+
+Con radio planetario activo, **Altura de inspección** y el vuelo alcanzan hasta 120.000 m sobre la parcela. El cielo se oscurece gradualmente por encima de 6.000 m y deja entrever el catálogo estelar. Los controles de ascenso y descenso ganan velocidad a gran altura. El vuelo conserva el límite horizontal de la escena y **Sala** conserva su techo interior. Un ancla próxima al último sector admite sólo la altura que cabe en sus coordenadas. Al borrar el radio, la inspección exterior vuelve a admitir hasta 6.000 m.
 
 Desde `0.000.00.054`, el archivo de mundo v1 admite un ancla de vuelo opcional. Para colocar la escena en otro sector, añade este campo al JSON exportado y vuelve a importarlo.
 

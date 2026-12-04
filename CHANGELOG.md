@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.057 — ascenso de gran altura
+
+- Con **Radio planetario (m)** activo, el vuelo y la inspección exteriores pueden alcanzar 120.000 m dentro de la parcela. Los límites de Sala y los mundos con radio vacío mantienen su altura anterior.
+- Por encima de 6.000 m, se desvanece gradualmente el color atmosférico del cielo y se distingue el catálogo estelar. El sol, el satélite y el horizonte mantienen su posición direccional.
+
+---
+
 # Versión de prueba 0.000.00.056 — capas de nubes alrededor del planeta
 
 - Con **Radio planetario (m)** activo, las nubes siguen la curvatura. Un rayo rasante puede entrar en una capa, salir y volver a entrar conforme cambia su distancia al centro del planeta. El cálculo respeta la distancia a las superficies.

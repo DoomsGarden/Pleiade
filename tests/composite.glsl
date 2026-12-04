@@ -384,10 +384,21 @@ vec3 celestialSky(vec3 direction,vec3 origin){
   planet=mix(surface,color,.45*exp(min(above,0.0)*10.0));
   if(skyCoverage<=0.0)return planet;
  }
- if(uDaylight<.3&&above>0.0){
+ // A visual transition above the local atmospheric demo, shared by sky and reflections.
+ float spaceBlend=0.0;
+ if(uPlanetRadiusMeters>0.0&&origin.y>6000.0){
+  spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
+  color=mix(color,vec3(.0002,.0003,.0005),spaceBlend);
+ }
+ if((uDaylight<.3||spaceBlend>0.0)&&above>0.0){
   float lat=uLatitude;vec3 q=vec3(d.x,d.y*cos(lat)+d.z*sin(lat),-d.y*sin(lat)+d.z*cos(lat));
   float a=uStarAngle;q=vec3(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y,q.z);
-  color+=pointStars(q)*(1.0-smoothstep(0.0,.3,uDaylight))*smoothstep(0.0,.12,above);
+  float daylightVisibility=1.0-smoothstep(0.0,.3,uDaylight),horizonVisibility=smoothstep(0.0,.12,above);
+  if(spaceBlend>0.0){
+   daylightVisibility=mix(daylightVisibility,1.0,spaceBlend);
+   horizonVisibility=mix(horizonVisibility,1.0,spaceBlend);
+  }
+  color+=pointStars(q)*daylightVisibility*horizonVisibility;
  }
  // Chord distance keeps disc edges stable even when their radius is a fraction of a degree.
  float sunEdge=2.0*sin(uSunRadius*.5),sunDistance=length(d-uSunDirection);

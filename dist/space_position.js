@@ -3,6 +3,7 @@ export const sectorMeters = 2 ** 32;
 export const halfSectorMeters = sectorMeters / 2;
 const minimumSector = -(2n ** 63n);
 const maximumSector = -minimumSector - 1n;
+const maximumLocal = halfSectorMeters - 2 ** -22;
 const anchorMargin = 8192;
 const zeroSector = [0n, 0n, 0n];
 const zeroLocal = [0, 0, 0];
@@ -67,6 +68,13 @@ export class SpacePosition {
             if (sectors === -1n) return -((halfSectorMeters - local) + (originLocal + halfSectorMeters));
             return Number(sectors) * sectorMeters + (local - originLocal);
         });
+    }
+
+    flightAltitudeLimit(requested) {
+        const altitude = this.#local[1];
+        if (this.#sector[1] !== maximumSector || altitude + requested <= maximumLocal) return requested;
+        // Use the last representable local coordinate so rounding cannot enter a new sector.
+        return Math.floor(maximumLocal - altitude);
     }
 
     toJSON() {

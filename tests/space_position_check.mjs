@@ -28,6 +28,15 @@ const edge = readFlightAnchor({sector: [minimum,maximum,'0'], local: [-half+8192
 assert.deepEqual(edge.translated([-8192,8192,0]).relativeTo(edge), [-8192,8192,0]);
 assert.throws(() => edge.translated([-8193,0,0]), RangeError);
 assert.throws(() => edge.translated([0,8193,0]), RangeError);
+const highestFlightAnchor = readFlightAnchor({sector: ['0',maximum,'0'], local: [0,half-8192-2**-22,0]});
+assert.equal(highestFlightAnchor.flightAltitudeLimit(6000),6000);
+assert.equal(highestFlightAnchor.flightAltitudeLimit(120000),8192);
+assert.equal(highestFlightAnchor.translated([0,8192,0]).relativeTo(highestFlightAnchor)[1],8192);
+assert.equal(edge.flightAltitudeLimit(120000),8192);
+assert.equal(readFlightAnchor({sector: ['0',minimum,'0'], local: [0,-half+8192,0]}).flightAltitudeLimit(120000),120000);
+const crossing = readFlightAnchor({sector: ['0',String(BigInt(maximum)-1n),'0'], local: [0,half-2,0]});
+assert.equal(crossing.flightAltitudeLimit(120000),120000);
+assert.deepEqual(crossing.translated([0,120000,0]).toJSON(), {sector: ['0',maximum,'0'], local: [0,-half+119998,0]});
 for (const data of [
     null, [], {sector: [0,'0','0'], local: [0,0,0]},
     {sector: ['00','0','0'], local: [0,0,0]}, {sector: ['-0','0','0'], local: [0,0,0]},
@@ -38,4 +47,4 @@ for (const data of [
     {sector: [minimum,maximum,'0'], local: [-half+8192,half-8192,0]},
     {sector: zero.sector, local: [half,0,0]}, {sector: zero.sector, local: [NaN,0,0]},
 ]) assert.throws(() => readFlightAnchor(data), RangeError);
-console.log('PASS: signed sectors, reversible sub-metre crossing, long translations and bounded flight anchors.');
+console.log('PASS: signed sectors, reversible sub-metre crossing, long translations and representable flight ceilings.');

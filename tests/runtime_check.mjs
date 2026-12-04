@@ -1302,3 +1302,62 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.deepEqual(uniformWrites.get('uCameraEye'),[0,350,0]);
  console.log('PASS: import, persistence, real flight controls across a sector, local camera and cloud uniforms, and rollback of invalid anchors. Mock only.');
 }
+
+{
+ const original=generateWorld(12345);
+ const curved={...original,planetRadiusMeters:100000};
+ const altitude=el('flight-altitude');
+ const currentFlight=()=>pleiade.report().flight;
+ const ceiling=()=>pleiade.report().celestial.flightCeiling;
+ pleiade.useScene('shore');
+ pleiade.applyWorld(original);
+ assert.equal(ceiling(),6000);
+ pleiade.applyWorld(curved);
+ assert.equal(ceiling(),120000);
+ assert.equal(Number(altitude.max),120000);
+ pleiade.setAtmosphere({altitude:119500});
+ pleiade.setTime(4);
+ let now=bridgeClock+3000;
+ nextFrame(now-50);
+ pleiade.state.paused=false;
+ el('fly').onclick();
+ assert.equal(currentFlight().eye[1],119500);
+ nextFrame(now);
+ windowEvents.keydown(key('KeyE'));
+ nextFrame(now+=250);
+ windowEvents.keyup(key('KeyE'));
+ assert.equal(currentFlight().eye[1],120000);
+ assert(uniformWrites.get('uDepthRange')[1]>120000);
+ const atCeiling=currentFlight();
+ windowEvents.keydown(key('KeyQ'));
+ nextFrame(now+=250);
+ windowEvents.keyup(key('KeyQ'));
+ const descending=currentFlight();
+ assert(descending.eye[1]<atCeiling.eye[1]-100);
+
+ const edge={...curved,flightAnchor:{sector:['0','9223372036854775807','0'],local:[0,2**31-8193,0]}};
+ pleiade.importWorldText(JSON.stringify(edge));
+ assert(ceiling()>=6000&&ceiling()<8193,'the legacy anchor keeps a safe positive range');
+ const clamped=currentFlight();
+ assert.equal(clamped.eye[1],ceiling());
+ assert.equal(clamped.eye[0],descending.eye[0]);
+ assert.equal(clamped.eye[2],descending.eye[2]);
+ assert.equal(clamped.yaw,descending.yaw);
+ assert.equal(clamped.sector[1],edge.flightAnchor.sector[1]);
+ assert(clamped.local[1]<2**31);
+ assert.equal(Number(altitude.max),ceiling());
+ windowEvents.keydown(key('KeyE'));
+ nextFrame(now+=250);
+ windowEvents.keyup(key('KeyE'));
+ assert.deepEqual(currentFlight().eye,clamped.eye);
+ assert.deepEqual(pleiade.state.errors,[]);
+
+ const radius=el('planet-radius');
+ radius.value='';radius.onchange();
+ assert.equal(ceiling(),6000);
+ assert.equal(currentFlight().eye[1],6000);
+ windowEvents.keydown(key('Escape'));
+ assert.equal(currentFlight(),null);
+ assert(Number(altitude.value)<=6000);
+ console.log('PASS: 120 km camera, faster vertical input, clipping, legacy int64 anchors and reducing the ceiling in flight. Mock only.');
+}
