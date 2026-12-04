@@ -13,10 +13,10 @@ void main(){
  vec3 v=normalize(toEye);
  // The pane has negligible distortion. Its transmitted color comes from the actual interior.
  vec3 reflected=reflect(-v,n);
- float horizon=smoothstep(-.08,.012,reflected.y);
+ float horizon=uPlanetRadiusMeters>0.0?1.0:smoothstep(-.08,.012,reflected.y);
  vec3 exterior=vec3(.12,.19,.21)*mix(.025,1.0,uDaylight);
  if(horizon>0.0){
-  vec3 sky=cloudSky(celestialSky(reflected),rasterPosition,reflected);
+  vec3 sky=skyRadiance(rasterPosition,reflected);
   exterior=mix(exterior,sky,horizon);
  }
  // Both air-glass interfaces contribute when the panes reflect an exposed exterior.

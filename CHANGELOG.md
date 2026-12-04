@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.055 — horizonte del planeta ficticio
+
+- El nuevo **Radio planetario (m)** de **Cielo y mundo** permite ver cómo el horizonte desciende al ascender y deja al descubierto los astros. El fondo y los reflejos del agua y del vidrio comparten el cálculo desde su punto de observación.
+- El ajuste es opcional y se guarda en el JSON de mundo v1. Los archivos anteriores y el campo vacío mantienen el cielo anterior.
+
+---
+
 # Versión de prueba 0.000.00.054 — vuelo con coordenadas por sectores
 
 - El vuelo atmosférico usa sectores de 64 bits y desplazamientos locales en metros. Al cruzar un límite de sector, la cámara, las colisiones y las nubes siguen usando el marco local de la escena.

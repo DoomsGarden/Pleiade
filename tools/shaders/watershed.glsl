@@ -127,7 +127,7 @@ bool waterSurface(vec2 screen,out vec3 result,out float coverage,out float dista
  }
  vec3 trans=exp(-(vec3(.51,.25,.17)+uTurbidity)*min(path,15.0));
  vec3 body=bed*trans+vec3(.021,.084,.105)*(1.0-trans)*mix(.11,1.0,uDaylight);
- vec3 environment=cloudSky(celestialSky(reflected),point,reflected);
+ vec3 environment=skyRadiance(point,reflected);
  vec2 hitUV;float confidence;
  if(!below&&uWaterSSR!=0&&waterReflection(point+n*.06,reflected,hitUV,confidence)){
   environment=mix(environment,texture(uDirect,hitUV).rgb+texture(uAmbient,hitUV).rgb,confidence);

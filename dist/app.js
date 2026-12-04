@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,setMoonPeriod} from './celestial.js?v=0.000.00.054';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.055';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.054';
+const VERSION='0.000.00.055';
 const polePitch=Math.PI/2;
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -619,6 +619,7 @@ const radiusLabel=(id,degrees)=>{$(id+'-label').textContent=degrees.toFixed(2)+'
 function syncCelestialControls(){
  for(const [id,key] of radiusControls){$(id).value=world[key];radiusLabel(id,world[key]);}
  $('moon-period').value=world.moonPeriod;
+ $('planet-radius').value=world.planetRadiusMeters??'';
 }
 function restoreWorldSettings(w){
  const {climate:settings,...sky}=validateWorld(w);
@@ -638,6 +639,7 @@ function skyUniforms(p,c,observer=c.eye){
  uf(p,'uCloudTime',state.time);uv(p,'uSkyObserver',observer);
  uv(p,'uSunDirection',skyFrame.sun);uv(p,'uMoonDirection',skyFrame.moon);
  uf(p,'uSunRadius',world.starRadiusDegrees*Math.PI/180);uf(p,'uMoonRadius',world.satelliteRadiusDegrees*Math.PI/180);
+ uf(p,'uPlanetRadiusMeters',world.planetRadiusMeters??0);
  uv(p,'uLightColor',surfaceLightColor);uf(p,'uSkyAmbient',surfaceAmbient);
  uv(p,'uCloudLightColor',skyFrame.lightColor);uf(p,'uCloudAmbient',skyFrame.ambient);
  uv(p,'uSkyLightDirection',skyFrame.light);uv(p,'lightDirection',skyFrame.light);
@@ -741,7 +743,7 @@ function flightReport(){
  const eye=flight.position.relativeTo(flightAnchor);
  return {eye,yaw:flight.yaw,pitch:flight.pitch,depthRange:flightLimits(eye[1]),...flight.position.toJSON()};
 }
-function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude,opticalFov,turbidity},camera,flight:flightReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
+function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:submittedTriangles,needleBundles,foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude,opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
  const view=flight||camera;
  const atmospheric=flight!==null||skyView;
@@ -813,6 +815,16 @@ function setupUI(){
    }
   }catch(error){toast(error.message);}
   moonPeriod.value=world.moonPeriod;
+ };
+ const planetRadius=$('planet-radius');
+ planetRadius.min=planetRadiusBounds.min;
+ planetRadius.max=planetRadiusBounds.max;
+ planetRadius.onchange=()=>{
+  try{
+   const radius=planetRadius.validity?.badInput?NaN:planetRadius.value===''?undefined:Number(planetRadius.value);
+   if(setPlanetRadius(world,radius))saveWorld();
+  }catch(error){toast(error.message);}
+  planetRadius.value=world.planetRadiusMeters??'';
  };
  syncCelestialControls();
  $('turbidity').oninput=()=>{turbidity=Number($('turbidity').value);};

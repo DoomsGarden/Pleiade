@@ -1,7 +1,7 @@
 from pathlib import Path
 import json
 p=Path(__file__).resolve().parents[1]; path=p/'dist/assets/shaders.json';s=json.loads(path.read_text()); common=(p/'tools/shaders/celestial.glsl').read_text()
-cloud_end=common.index('vec3 celestialSky(')
+cloud_end=common.index('uniform float uPlanetRadiusMeters;')
 cloud_prefix=common[:cloud_end]
 depth=(p/'tools/shaders/depth.glsl').read_text()
 shader_dir=p/'tools/shaders'
@@ -94,7 +94,7 @@ float channelWetness(vec3 position){
  bool ground=""")
   t=t.replace('base=mix(base,vec3(.63,.70,.74),snow);','if(snow>0.0)snow*=shoreSnowExposure(worldPosition);\n  base=mix(base,vec3(.63,.70,.74),snow);')
  else:
-  t=t.replace('vec3 reflection=mix(vec3(.29,.36,.42),vec3(.095,.20,.33),clamp(reflected.y,0.0,1.0));','vec3 reflection=cloudSky(celestialSky(reflected),point,reflected);')
+  t=t.replace('vec3 reflection=mix(vec3(.29,.36,.42),vec3(.095,.20,.33),clamp(reflected.y,0.0,1.0));','vec3 reflection=skyRadiance(point,reflected);')
   t=t.replace('vec3(.018,.085,.075)*(1.0-transmission)','vec3(.018,.085,.075)*(1.0-transmission)*uSkyAmbient')
   t=t.replace('v+vec3(-.4562,.7603,.4562)','v+uSkyLightDirection').replace('vec3(4.4,3.95,3.2)','uLightColor')
  if name=='composite':
@@ -124,7 +124,7 @@ void main(){
  vec3 ray=normalize(uCameraForward+uCameraRight*((uv.x*2.0-1.0)/uProjectionScale.x)+uCameraUp*((uv.y*2.0-1.0)/uProjectionScale.y));
  vec3 c;
  if(depth>=.999999){
- c=mapRadiance(cloudSky(celestialSky(ray),uCameraEye,ray));
+ c=mapRadiance(skyRadiance(uCameraEye,ray));
  }else{
  vec4 cloud=cloudToSurface(uCameraEye,ray,length(viewPosition(uv,depth)));
  float contact=ambientContact(uv);c=mapped(uv,contact,cloud);

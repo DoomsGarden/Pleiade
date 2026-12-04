@@ -136,6 +136,37 @@ assert(pleiade.state.ready,JSON.stringify(pleiade.state.errors));
  assert.equal(Number(control.value),original.moonPeriod);
  console.log('PASS: satellite period control preserves direction and saves only a valid change. Mock only.');
 }
+{
+ const original=pleiade.world;
+ const control=el('planet-radius');
+ assert.equal(control.value,'');
+ pleiade.render();
+ assert.equal(uniformWrites.get('uPlanetRadiusMeters'),0);
+ const writes=worldWrites;
+ control.value='950000';control.onchange();pleiade.render();
+ assert.equal(pleiade.report().celestial.planetRadiusMeters,950000);
+ assert.equal(uniformWrites.get('uPlanetRadiusMeters'),950000);
+ assert.equal(JSON.parse(savedWorldJson).planetRadiusMeters,950000);
+ for(const value of ['950000','99999','100000001','Infinity']){
+  control.value=value;control.onchange();
+  assert.equal(Number(control.value),950000);
+ }
+ assert.equal(worldWrites,writes+1);
+ const beforeInvalid=pleiade.world;
+ for(const planetRadiusMeters of [null,'950000',-1,100000001]){
+  pleiade.importWorldText(JSON.stringify({...original,planetRadiusMeters}));
+  assert.strictEqual(pleiade.world,beforeInvalid);
+ }
+ assert.equal(worldWrites,writes+1);
+ control.value='';control.onchange();pleiade.render();
+ assert.equal(uniformWrites.get('uPlanetRadiusMeters'),0);
+ assert.equal(Object.hasOwn(JSON.parse(savedWorldJson),'planetRadiusMeters'),false);
+ pleiade.importWorldText(JSON.stringify({...original,planetRadiusMeters:100000000}));
+ assert.equal(Number(control.value),100000000);
+ pleiade.applyWorld(original);
+ assert.equal(control.value,'','legacy worlds restore a flat horizon');
+ console.log('PASS: optional planet radius validation, persistence, renderer uniform and legacy compatibility. Mock only.');
+}
 // The wave switch must never freeze either precipitation or river transport.
 pleiade.setWaterMode('river');pleiade.setClimate('winter','snow');
 el('animation').checked=false;el('animation').onchange();
@@ -162,7 +193,7 @@ if(androidMock){
  el('import-world').onclick({preventDefault(){}});assert(openedWorld);
  const initial=pleiade.world;
  const initialClimate={season:pleiade.state.season,weather:pleiade.state.weather,cloudAmount:pleiade.report().celestial.cloudAmount};
- pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25,climate:savedClimate,flightAnchor:farFlightAnchor}));assert.equal(pleiade.world.elapsedDays,.25);
+ pleiade.importWorldText(JSON.stringify({...initial,elapsedDays:.25,climate:savedClimate,flightAnchor:farFlightAnchor,planetRadiusMeters:1000000}));assert.equal(pleiade.world.elapsedDays,.25);
  pleiade.importWorldText('invalid JSON');assert.equal(pleiade.world.elapsedDays,.25);
  el('star-radius').value='1.25';el('star-radius').oninput();el('star-radius').onchange();
  el('satellite-radius').value='1.8';el('satellite-radius').oninput();el('satellite-radius').onchange();
@@ -180,6 +211,7 @@ if(androidMock){
  assert.equal(exported.satelliteRadiusDegrees,1.8);
  assert.deepEqual(exported.climate,savedClimate);
  assert.deepEqual(exported.flightAnchor,farFlightAnchor);
+ assert.equal(exported.planetRadiusMeters,1000000);
  assert.equal(snapshot.mime,'image/png');assert.equal(snapshot.bytes[0],137);
  pleiade.applyWorld({...initial,climate:initialClimate});
  console.log('PASS: Android file bridge, valid and invalid world import, PNG, JSON and eco startup. Mock only.');

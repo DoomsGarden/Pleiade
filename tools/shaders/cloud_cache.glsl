@@ -7,7 +7,9 @@ vec4 cachedCloud(vec3 direction){
  ivec2 a=ivec2((base.x+dim.x)%dim.x,clamp(base.y,0,dim.y-1)),b=ivec2((base.x+1+dim.x)%dim.x,clamp(base.y+1,0,dim.y-1));
  return mix(mix(texelFetch(uCloudMap,a,0),texelFetch(uCloudMap,ivec2(b.x,a.y),0),f.x),mix(texelFetch(uCloudMap,ivec2(a.x,b.y),0),texelFetch(uCloudMap,b,0),f.x),f.y);
 }
-vec3 cloudSky(vec3 background,vec3 origin,vec3 direction){
+vec3 celestialSky(vec3 direction,vec3 origin);
+vec3 skyRadiance(vec3 origin,vec3 direction){
+ vec3 background=celestialSky(direction,origin);
  if(uCloudAmount<=0.0)return background;
  // Reflections viewed from high above the surface sample the clouds from the shading point.
  bool nearObserver=abs(origin.y-uSkyObserver.y)<96.0;

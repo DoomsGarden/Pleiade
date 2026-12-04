@@ -4,9 +4,21 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.054';
 // Fictional sky format v1. Independent of browser time and the terrestrial catalogue.
 export const TAU=Math.PI*2;
 export const angularRadiusBounds=Object.freeze({min:.05,max:2});
+export const planetRadiusBounds=Object.freeze({min:100000,max:100000000});
 const defaultRadii={starRadiusDegrees:.006*180/Math.PI,satelliteRadiusDegrees:.007*180/Math.PI};
 const minMoonPeriod=2,maxMoonPeriod=1000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function checkPlanetRadius(radius){
+ if(!Number.isFinite(radius)||radius<planetRadiusBounds.min||radius>planetRadiusBounds.max)
+  throw new RangeError('El radio planetario debe estar entre 100.000 y 100.000.000 m.');
+}
+export function setPlanetRadius(world,radius){
+ if(radius!==undefined)checkPlanetRadius(radius);
+ if(radius===world.planetRadiusMeters)return false;
+ if(radius===undefined)delete world.planetRadiusMeters;
+ else world.planetRadiusMeters=radius;
+ return true;
+}
 export function generateWorld(seed=12345){
  seed=Number(seed)>>>0;let s=seed;const rng=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return ((t^t>>>14)>>>0)/4294967296;};
  const stars=Array.from({length:1800},()=>[rng()*TAU,Math.asin(rng()*2-1),.18+Math.pow(rng(),5)*.82,rng()]);
@@ -28,6 +40,7 @@ export function validateWorld(w){
    throw Error('Clima del mundo inválido.');
  }
  if(Object.hasOwn(w,'flightAnchor'))readFlightAnchor(w.flightAnchor);
+ if(Object.hasOwn(w,'planetRadiusMeters'))checkPlanetRadius(w.planetRadiusMeters);
  return {...defaultRadii,...structuredClone(w)};
 }
 // Reduce the elapsed days before multiplying by TAU, including old worlds far from day zero.
