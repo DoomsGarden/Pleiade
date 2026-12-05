@@ -22,6 +22,7 @@ uniform float uCloudAmount;
 uniform float uCloudTime;
 uniform vec3 uSkyObserver;
 uniform float uPlanetRadiusMeters;
+uniform bool uOrbitView;
 float skyHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uWorldSeed)*43758.5453);}
 float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float moonRelief(vec3 p){
@@ -116,7 +117,7 @@ void marchCloud(vec3 origin,vec3 d,float distance,vec2 heights,vec2 interval,int
  }
 }
 vec4 cloudVolume(vec3 origin,vec3 d,float distance){
- if(uCloudAmount<=0.0)return clearCloud;
+ if(uOrbitView||uCloudAmount<=0.0)return clearCloud;
  vec3 accum=vec3(0.0);float trans=1.0;
  if(uPlanetRadiusMeters<=0.0){
   for(int layer=0;layer<2;layer++){
@@ -146,6 +147,9 @@ vec4 cloudVolume(vec3 origin,vec3 d,float distance){
   intervals[nearest]=vec2(0.0);
  }
  return vec4(accum,trans);
+}
+vec3 orbitRadial(vec3 origin){
+ return vec3(origin.x,origin.y+uPlanetRadiusMeters,origin.z)/uPlanetRadiusMeters;
 }
 
 void main(){float lon=uv.x*6.28318530718,lat=cloudCacheLatitude(uv.y);vec3 ray=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));frag=cloudVolume(uSkyObserver,ray,cloudReach);}

@@ -21,6 +21,7 @@ uniform float uCloudAmount;
 uniform float uCloudTime;
 uniform vec3 uSkyObserver;
 uniform float uPlanetRadiusMeters;
+uniform bool uOrbitView;
 float skyHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uWorldSeed)*43758.5453);}
 float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float moonRelief(vec3 p){
@@ -115,7 +116,7 @@ void marchCloud(vec3 origin,vec3 d,float distance,vec2 heights,vec2 interval,int
  }
 }
 vec4 cloudVolume(vec3 origin,vec3 d,float distance){
- if(uCloudAmount<=0.0)return clearCloud;
+ if(uOrbitView||uCloudAmount<=0.0)return clearCloud;
  vec3 accum=vec3(0.0);float trans=1.0;
  if(uPlanetRadiusMeters<=0.0){
   for(int layer=0;layer<2;layer++){
@@ -145,6 +146,9 @@ vec4 cloudVolume(vec3 origin,vec3 d,float distance){
   intervals[nearest]=vec2(0.0);
  }
  return vec4(accum,trans);
+}
+vec3 orbitRadial(vec3 origin){
+ return vec3(origin.x,origin.y+uPlanetRadiusMeters,origin.z)/uPlanetRadiusMeters;
 }
 uniform sampler2D uCloudMap;
 uniform int uCloudCached;
@@ -186,6 +190,12 @@ vec4 cloudToSurface(vec3 origin,vec3 ray,float distance){
  return cloudVolume(origin,ray,distance);
 }
 vec4 planetHorizon(vec3 origin){
+ if(uOrbitView){
+  vec3 radial=orbitRadial(origin);
+  float inverseDistance=inversesqrt(dot(radial,radial));
+  float depression=(sqrt(max(cloudRadialDelta(origin,0.0),0.0))/uPlanetRadiusMeters)*inverseDistance;
+  return vec4(radial*inverseDistance,depression);
+ }
  float height=max(origin.y,0.0),radius=uPlanetRadiusMeters;
  vec3 radial=vec3(origin.x,radius+height,origin.z);
  float inverseDistance=inversesqrt(dot(radial,radial));
@@ -194,6 +204,13 @@ vec4 planetHorizon(vec3 origin){
  return vec4(radial*inverseDistance,depression);
 }
 vec3 planetSurfaceNormal(vec3 origin,vec3 direction){
+ if(uOrbitView){
+  // Closest point to the sphere centre, in radii. Recover the near intersection
+  // without subtracting the full view distance from the orbital origin.
+  vec3 transverse=cross(direction,cross(orbitRadial(origin),direction));
+  float halfChord=sqrt(max(0.0,1.0-dot(transverse,transverse)));
+  return normalize(transverse-direction*halfChord);
+ }
  // Work in radii. Use the factored altitude and rationalized near root.
  float inverseRadius=1.0/uPlanetRadiusMeters;
  vec3 radial=origin*inverseRadius+vec3(0.0,1.0,0.0);
@@ -219,7 +236,9 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  if(uPlanetRadiusMeters>0.0){
   vec4 horizon=planetHorizon(origin);
   above=dot(d,horizon.xyz)+horizon.w;
-  skyCoverage=smoothstep(-pixel,pixel,above);
+  // Convert the angular pixel width to the slope of the dot product at the limb.
+  float limbPixel=uOrbitView?pixel*sqrt(max(.0001,1.0-horizon.w*horizon.w)):pixel;
+  skyCoverage=smoothstep(-limbPixel,limbPixel,above);
   h=clamp(above/(1.0+horizon.w),0.0,1.0);
  }
  vec3 night=mix(vec3(.006,.009,.018),vec3(.0007,.0015,.004),sqrt(h));
@@ -228,7 +247,7 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  vec3 color=mix(night,day,uDaylight)+vec3(.48,.115,.025)*dusk*pow(max(dot(d,uSunDirection)*.5+.5,0.0),6.0);
  // The local atmosphere and its reflections keep their previous radiance.
  float spaceBlend=0.0;
- if(uPlanetRadiusMeters>0.0&&origin.y>6000.0)spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
+ if(uPlanetRadiusMeters>0.0&&(uOrbitView||origin.y>6000.0))spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
  vec3 planet=vec3(0.0);
  if(skyCoverage<1.0){
   vec3 surface=mix(vec3(.0035,.0045,.007),vec3(.085,.110,.105),uDaylight);
@@ -250,17 +269,17 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  // Chord distance keeps disc edges stable even when their radius is a fraction of a degree.
  float sunEdge=2.0*sin(uSunRadius*.5),sunDistance=length(d-uSunDirection);
  float sunAA=min(pixel,sunEdge*.55);
- if(sunDistance<sunEdge+sunAA&&above>-.02){
+ if(sunDistance<sunEdge+sunAA&&(uOrbitView||above>-.02)){
   vec3 sunNormal=(d-uSunDirection*dot(d,uSunDirection))/sin(uSunRadius);
   float mu=sqrt(clamp(1.0-dot(sunNormal,sunNormal),0.0,1.0));
   float granulation=.94+.06*skyNoise(sunNormal*70.0);
   float coverage=1.0-smoothstep(sunEdge-sunAA,sunEdge+sunAA,sunDistance);
-  color+=vec3(12.0,9.0,5.5)*(.4+.6*mu)*granulation*coverage*smoothstep(-.02,.01,above);
+  color+=vec3(12.0,9.0,5.5)*(.4+.6*mu)*granulation*coverage*(uOrbitView?1.0:smoothstep(-.02,.01,above));
  }
  // Fixed surface coordinates on the fictional moon; the same disc occludes the sky behind it.
  float moonEdge=2.0*sin(uMoonRadius*.5),moonDistance=length(d-uMoonDirection);
  float moonAA=min(pixel,moonEdge*.55);
- if(above>0.0&&moonDistance<moonEdge+moonAA){
+ if((uOrbitView||above>0.0)&&moonDistance<moonEdge+moonAA){
  vec3 tangent=normalize(cross(abs(uMoonDirection.y)>.95?vec3(1,0,0):vec3(0,1,0),uMoonDirection)),up=cross(uMoonDirection,tangent);
  vec2 xy=vec2(dot(d,tangent),dot(d,up))/sin(uMoonRadius);xy/=max(1.0,length(xy));
  float z=sqrt(max(0.0,1.0-dot(xy,xy)));vec3 surface=vec3(xy,z);
@@ -271,7 +290,7 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  float maria=smoothstep(.36,.65,skyNoise(surface*4.0));float albedo=mix(.18,.42,maria)+relief;
  vec3 lunar=vec3(.94,.93,.89)*albedo*(.006+incidence*2.0);
  float coverage=1.0-smoothstep(moonEdge-moonAA,moonEdge+moonAA,moonDistance);
- color=mix(color,lunar,coverage*smoothstep(0.0,.03,above));
+ color=mix(color,lunar,coverage*(uOrbitView?1.0:smoothstep(0.0,.03,above)));
  }
 
  return skyCoverage<1.0?mix(planet,color,skyCoverage):color;

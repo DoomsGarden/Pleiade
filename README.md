@@ -58,13 +58,15 @@ npm test
 PLEIADE_ANDROID_MOCK=1 node tests/runtime_check.mjs
 ```
 
-### Vuelo atmosférico · candidato `0.000.00.019`
+### Vuelo atmosférico y vista orbital
 
 En **Ajustes → Cielo y mundo → Volar por la escena**, la cámara toma la posición y dirección actuales. Mantén **WASD** para desplazarte y **E/Q** para subir o bajar. Arrastra para mirar. En pantalla táctil se pueden mantener pulsados los controles de movimiento y arrastrar la vista con otro dedo. **Salir del vuelo** o Esc recupera la cámara anterior.
 
 Con radio planetario activo, **Altura de inspección** y el vuelo alcanzan hasta 120.000 m sobre la parcela. El cielo se oscurece gradualmente por encima de 6.000 m y deja entrever el catálogo estelar. Los controles de ascenso y descenso ganan velocidad a gran altura. El vuelo conserva el límite horizontal de la escena y **Sala** conserva su techo interior. Un ancla próxima al último sector admite sólo la altura que cabe en sus coordenadas. Al borrar el radio, la inspección exterior vuelve a admitir hasta 6.000 m.
 
 Para ver el disco completo, fija un radio de **100.000 m**, sube a **120.000 m** y mira hacia abajo. Cambia **Hora del mundo** de las 06:00 a las 18:00. El lado iluminado cambia con la posición de la estrella ficticia y el patrón de color de la superficie se conserva. La superficie distante se funde con el horizonte del visor entre 6 y 100 km.
+
+**Vista orbital** coloca la cámara a 120 km de la superficie y la orienta hacia el centro del planeta. Arrastra o usa las flechas para cambiar de hemisferio. La lente se ajusta con la rueda, la pinza táctil o +/−. Pulsa **Esc** o **Volver a la parcela** para recuperar la vista local. Configura un radio de **100.000 m** para ver el disco completo en una pantalla apaisada.
 
 Desde `0.000.00.054`, el archivo de mundo v1 admite un ancla de vuelo opcional. Para colocar la escena en otro sector, añade este campo al JSON exportado y vuelve a importarlo.
 
@@ -74,7 +76,7 @@ Desde `0.000.00.054`, el archivo de mundo v1 admite un ancla de vuelo opcional. 
 
 Las tres coordenadas de sector se escriben como cadenas decimales que representan enteros de 64 bits con signo. Cada sector abarca 2³² m por eje. Los desplazamientos están en metros, desde −2³¹ inclusive hasta 2³¹ exclusivo. Los extremos de la cuadrícula reservan margen para la zona de vuelo. **Guardar informe** incluye `flight.sector`, `flight.local` y el ojo en metros relativos a la escena mientras estás volando. Los mundos anteriores usan el origen. El ancla ubica la escena en la cuadrícula y el vuelo se mantiene en su parcela y atmósfera local.
 
-La cámara mantiene margen sobre el terreno y el agua. Puedes despegar desde las escenas locales y ascender hasta 6 km sobre el nivel de referencia, por encima de las dos capas de nubes. El recorrido conserva los límites horizontales de las escenas de prueba.
+La cámara mantiene margen sobre el terreno y el agua. Puedes despegar desde las escenas locales y sobrepasar las dos capas de nubes. El recorrido conserva los límites horizontales de las escenas de prueba.
 
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.
 

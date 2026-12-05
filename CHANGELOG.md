@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.059 — vista orbital
+
+- En mundos con radio planetario, **Vista orbital** permite recorrer la esfera a 120 km de altura radial mirando hacia su centro. La estrella ficticia sigue iluminando cada hemisferio según su ángulo.
+- Los controles admiten flechas y arrastre. Al volver a la parcela se recupera la vista local. La órbita dibuja el disco y el cielo en una pasada.
+
+---
+
 # Versión de prueba 0.000.00.058 — iluminación del planeta a gran altura
 
 - El planeta ficticio muestra una cara diurna y otra nocturna. La posición de la estrella y la orientación local de la esfera determinan la luz. El albedo de la superficie distante varía con la semilla del mundo.
