@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.060 — altitud orbital ajustable
+
+- **Altitud orbital** cambia la distancia real de la cámara de 120 km a tres radios sobre la superficie. Mantiene el rumbo, la lente y el archivo de mundo. La entrada en órbita conserva la altitud inicial de 120 km.
+- Los planetas grandes se pueden encuadrar completos desde mayor distancia con la lente habitual del visor.
+
+---
+
 # Versión de prueba 0.000.00.059 — vista orbital
 
 - En mundos con radio planetario, **Vista orbital** permite recorrer la esfera a 120 km de altura radial mirando hacia su centro. La estrella ficticia sigue iluminando cada hemisferio según su ángulo.

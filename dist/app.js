@@ -8,8 +8,10 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.059';
+const VERSION='0.000.00.060';
 const polePitch=Math.PI/2;
+const orbitAltitudeSteps=1000;
+const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
 window.pleiade={state};
@@ -465,19 +467,34 @@ function endFlight(restoreView=false){
  $('fly').setAttribute('aria-pressed','false');
 }
 function canOrbit(){return world.planetRadiusMeters!==undefined&&!inHall();}
+function maxOrbitAltitude(){return Math.floor(3*world.planetRadiusMeters);}
+function syncOrbitAltitude(){
+ const max=maxOrbitAltitude();
+ if(orbit.altitude>max)orbit.altitude=max;
+ const input=$('orbit-altitude');
+ const fraction=Math.log(orbit.altitude/planetaryCeiling)/Math.log(max/planetaryCeiling);
+ const step=Math.round(fraction*orbitAltitudeSteps);
+ if(Number(input.value)!==step)input.value=String(step);
+ const label=orbitDistanceFormat.format(orbit.altitude/1000)+' km';
+ $('orbit-altitude-label').textContent=label;
+ input.setAttribute('aria-valuetext',label);
+}
 function syncOrbitUI(){
  const button=$('orbit-view');
  button.disabled=!canOrbit();
  button.setAttribute('aria-pressed',String(Boolean(orbit)));
  button.textContent=orbit?'Volver a la parcela':'Vista orbital';
  $('height').hidden=Boolean(orbit);
+ $('orbit-altitude-control').hidden=!orbit;
+ $('orbit-altitude').disabled=!orbit;
+ if(orbit)syncOrbitAltitude();
 }
 function centerOrbit(){orbit.longitude=0;orbit.meridian=0;}
 function beginOrbit(){
  if(!state.ready||orbit||!canOrbit())return;
  endFlight(true);
  clearPointerState();
- orbit={previousFov:opticalFov};
+ orbit={previousFov:opticalFov,altitude:planetaryCeiling};
  centerOrbit();
  syncOrbitUI();
 }
@@ -498,14 +515,14 @@ function moveOrbit(longitudeDelta,meridianDelta){
  orbit.meridian=wrapOrbitAngle(orbit.meridian+meridianDelta);
 }
 function orbitalPose(){
- const {longitude,meridian}=orbit;
- const radius=world.planetRadiusMeters,distance=radius+planetaryCeiling;
+ const {longitude,meridian,altitude}=orbit;
+ const radius=world.planetRadiusMeters,distance=radius+altitude;
  const s=Math.sin(longitude),c=Math.cos(longitude);
  const parallel=Math.abs(meridian)===polePitch?0:Math.cos(meridian);
  const back=[s*parallel,c*parallel,Math.sin(meridian)];
  // Keep this tangent axis continuous across the poles of the navigation frame.
  const right=[-c,s,0];
- const eye=[back[0]*distance,(back[1]-1)*radius+back[1]*planetaryCeiling,back[2]*distance];
+ const eye=[back[0]*distance,(back[1]-1)*radius+back[1]*altitude,back[2]*distance];
  return {eye,back,right};
 }
 function surfaceAt(x,z){
@@ -872,10 +889,10 @@ function flightReport(){
 }
 function orbitReport(){
  if(!orbit)return null;
- const {meridian,longitude}=orbit;
+ const {meridian,longitude,altitude}=orbit;
  const beyondPole=Math.abs(meridian)>polePitch;
  const latitude=beyondPole?Math.sign(meridian)*Math.PI-meridian:meridian;
- return {eye:orbitalPose().eye,altitude:planetaryCeiling,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude};
+ return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude};
 }
 function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:orbit?0:submittedTriangles,needleBundles:orbit?0:needleBundles,foliageBundles:orbit?0:foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),orbit:orbitReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
@@ -975,6 +992,17 @@ function setupUI(){
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};
  $('clouds').onchange=saveWorld;
  $('flight-altitude').oninput=()=>inspectAt(Number($('flight-altitude').value));
+ const orbitAltitude=$('orbit-altitude');
+ orbitAltitude.oninput=()=>{
+  if(!orbit)return;
+  const step=Number(orbitAltitude.value);
+  if(!Number.isInteger(step)||step<0||step>orbitAltitudeSteps)return;
+  const max=maxOrbitAltitude();
+  const next=step===orbitAltitudeSteps?max:Math.round(planetaryCeiling*(max/planetaryCeiling)**(step/orbitAltitudeSteps));
+  if(next===orbit.altitude)return;
+  orbit.altitude=next;
+  syncOrbitAltitude();
+ };
  $('optical-fov').oninput=()=>setOpticalFov(Number($('optical-fov').value));
  $('look-sky').onclick=()=>{endOrbit();endFlight();skyView=!skyView;camera.pitch=.45;};
  $('sky-run').onchange=()=>{skyRunning=$('sky-run').checked;saveWorld();};
