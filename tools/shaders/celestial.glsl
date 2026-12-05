@@ -1,9 +1,13 @@
 uniform vec3 uSunDirection;
 uniform vec3 uMoonDirection;
+uniform float uSunRadius;
+uniform float uMoonRadius;
 uniform vec3 uLightColor;
+uniform vec3 uCloudLightColor;
 uniform vec3 uSkyLightDirection;
 uniform float uDaylight;
 uniform float uSkyAmbient;
+uniform float uCloudAmbient;
 uniform float uStarAngle;
 uniform float uLatitude;
 uniform sampler2D uStars;
@@ -12,6 +16,8 @@ uniform float uWorldSeed;
 uniform float uCloudAmount;
 uniform float uCloudTime;
 uniform vec3 uSkyObserver;
+uniform float uPlanetRadiusMeters;
+uniform bool uOrbitView;
 float skyHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uWorldSeed)*43758.5453);}
 float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float moonRelief(vec3 p){
@@ -34,60 +40,215 @@ vec3 pointStars(vec3 q){
  sum+=tint*flux*(exp(-.5*distance*distance)+.018*star.z*exp(-.04*distance*distance));}
  return sum;
 }
+float cloudRadialDelta(vec3 p,float altitude){
+ return (p.y-altitude)*(2.0*uPlanetRadiusMeters+p.y+altitude)+dot(p.xz,p.xz);
+}
+float cloudAltitude(vec3 p){
+ if(uPlanetRadiusMeters<=0.0)return p.y;
+ float radius=uPlanetRadiusMeters,delta=cloudRadialDelta(p,0.0);
+ return delta/(sqrt(radius*radius+delta)+radius);
+}
 float cloudDensity(vec3 p,float base,float top){
- float height=(p.y-base)/(top-base);if(height<=0.0||height>=1.0)return 0.0;
- vec3 q=p*.0012+vec3(uCloudTime*.0008,0,uCloudTime*.0003);
- float shape=skyNoise(q)*.70+skyNoise(q*2.7)*.30;
+ float height=(cloudAltitude(p)-base)/(top-base);if(height<=0.0||height>=1.0)return 0.0;
+ vec3 wind=base<2000.0?vec3(.006,0.0,.0025):vec3(.009,0.0,-.002);
+ vec3 q=p*.0012+wind*uCloudTime;
+ vec3 detail=q*2.7+vec3(.002,.005,-.005)*uCloudTime;
+ float shape=skyNoise(q)*.70+skyNoise(detail)*.30;
  return smoothstep(1.0-uCloudAmount*.70,1.0-uCloudAmount*.70+.17,shape)*smoothstep(0.0,.18,height)*(1.0-smoothstep(.65,1.0,height));
 }
-vec4 cloudVolume(vec3 origin,vec3 direction){
- if(uCloudAmount<=0.0)return vec4(0,0,0,1);vec3 d=normalize(direction),accum=vec3(0);float trans=1.0;
- // A bounded atmospheric volume: two height layers, integrated front to back.
- for(int layer=0;layer<2;layer++){
- int index=d.y>=0.0?layer:1-layer;float base=index==0?900.0:3200.0,top=index==0?1700.0:3650.0;
- float dy=abs(d.y)<.0001?(d.y<0.0?-.0001:.0001):d.y;
- float a=(base-origin.y)/dy,b=(top-origin.y)/dy;
- float entry=max(0.0,min(a,b)),end=min(6000.0,max(a,b));if(end<=entry)continue;
- float stepSize=(end-entry)/24.0;
- for(int i=0;i<24;i++){
- vec3 pos=origin+d*(entry+(float(i)+.25+.5*skyHash(floor(d*2000.0)))*stepSize);float den=cloudDensity(pos,base,top);
- float extinction=den*.004,alpha=1.0-exp(-extinction*stepSize);
- float toward=cloudDensity(pos+uSkyLightDirection*220.0,base,top);
- float light=exp(-toward*2.0),forward=pow(max(dot(d,uSkyLightDirection),0.0),12.0);
- vec3 scatter=vec3(.10,.14,.20)*uSkyAmbient+uLightColor*.16*(light+.35*forward);
- accum+=trans*alpha*scatter;trans*=1.0-alpha;if(trans<.015)break;
- }}return vec4(accum,trans);
+const float cloudReach=6000.0;
+const vec4 clearCloud=vec4(0.0,0.0,0.0,1.0);
+// Concentrate panorama rows near grazing rays through the curved shells.
+const float cloudPolarWeight=.65;
+float cloudCacheLatitude(float v){
+ float linear=(v-.5)*3.14159265359;
+ if(uPlanetRadiusMeters<=0.0)return linear;
+ return linear*(1.0-cloudPolarWeight+cloudPolarWeight*abs(v*2.0-1.0));
 }
-vec3 cloudSky(vec3 background,vec3 origin,vec3 direction){vec4 c=cloudVolume(origin,direction);return c.rgb+background*c.a;}
-vec3 celestialSky(vec3 direction){
- vec3 d=normalize(direction);float h=max(d.y,0.0);
+vec2 cloudHeights(int layer){return layer==0?vec2(900.0,1700.0):vec2(3200.0,3650.0);}
+vec2 cloudInterval(float y,float dy,vec2 heights){
+ if(abs(dy)<.000001)return y>heights.x&&y<heights.y?vec2(0.0,cloudReach):vec2(0.0);
+ vec2 hits=(heights-y)/dy;
+ return clamp(vec2(min(hits.x,hits.y),max(hits.x,hits.y)),0.0,cloudReach);
+}
+vec2 cloudSphereRoots(float b,float c){
+ float discriminant=b*b-c;
+ if(discriminant<=0.0)return vec2(0.0);
+ float root=sqrt(discriminant);
+ float q=-b+(b<0.0?root:-root);
+ float other=c/q;
+ return vec2(min(q,other),max(q,other));
+}
+vec4 cloudShell(vec3 origin,float b,vec2 heights,float reach){
+ vec2 outer=clamp(cloudSphereRoots(b,cloudRadialDelta(origin,heights.y)),0.0,reach);
+ vec2 inner=clamp(cloudSphereRoots(b,cloudRadialDelta(origin,heights.x)),0.0,reach);
+ if(inner.y<=inner.x)return vec4(outer,0.0,0.0);
+ return vec4(outer.x,min(outer.y,inner.x),max(outer.x,inner.y),outer.y);
+}
+ivec2 cloudSamples(vec4 intervals){
+ vec2 lengths=max(intervals.yw-intervals.xz,vec2(0.0));
+ if(lengths.x==0.0)return ivec2(0,24);
+ if(lengths.y==0.0)return ivec2(24,0);
+ int first=int(clamp(floor(24.0*lengths.x/(lengths.x+lengths.y)+.5),1.0,23.0));
+ return ivec2(first,24-first);
+}
+void marchCloud(vec3 origin,vec3 d,float distance,vec2 heights,vec2 interval,int count,inout vec3 accum,inout float trans){
+ float end=min(distance,interval.y);if(end<=interval.x)return;
+ // Keep the same samples up to the last, possibly partial, step.
+ float stepSize=(interval.y-interval.x)/float(count);
+ float jitter=.25+.5*skyHash(floor(d*2000.0));
+ for(int i=0;i<24;i++){
+ if(i>=count)break;
+ float start=interval.x+float(i)*stepSize;
+ float segment=min(stepSize,end-start);if(segment<=0.0)break;
+ vec3 pos=origin+d*(start+jitter*segment);
+ float extinction=cloudDensity(pos,heights.x,heights.y)*.004;
+ float alpha=1.0-exp(-extinction*segment);
+ float toward=cloudDensity(pos+uSkyLightDirection*220.0,heights.x,heights.y);
+ float light=exp(-toward*2.0),forward=pow(max(dot(d,uSkyLightDirection),0.0),12.0);
+ // The cloud samples already estimate local extinction toward the light.
+ vec3 scatter=vec3(.10,.14,.20)*uCloudAmbient+uCloudLightColor*.16*(light+.35*forward);
+ accum+=trans*alpha*scatter;trans*=1.0-alpha;if(trans<.015)break;
+ }
+}
+vec4 cloudVolume(vec3 origin,vec3 d,float distance){
+ if(uOrbitView||uCloudAmount<=0.0)return clearCloud;
+ vec3 accum=vec3(0.0);float trans=1.0;
+ if(uPlanetRadiusMeters<=0.0){
+  for(int layer=0;layer<2;layer++){
+   vec2 heights=cloudHeights(d.y>=0.0?layer:1-layer);
+   marchCloud(origin,d,distance,heights,cloudInterval(origin.y,d.y,heights),24,accum,trans);
+  }
+  return vec4(accum,trans);
+ }
+ if(cloudAltitude(origin)+min(distance,cloudReach)<cloudHeights(0).x)return clearCloud;
+ float delta=cloudRadialDelta(origin,0.0),b=dot(origin,d)+uPlanetRadiusMeters*d.y;
+ if(delta<0.0&&b<0.0)return clearCloud;
+ vec2 planet=cloudSphereRoots(b,delta);
+ float reach=b<0.0&&planet.y>0.0?min(cloudReach,max(planet.x,0.0)):cloudReach;
+ vec4 lower=cloudShell(origin,b,cloudHeights(0),reach),upper=cloudShell(origin,b,cloudHeights(1),reach);
+ vec2 intervals[4]=vec2[4](lower.xy,lower.zw,upper.xy,upper.zw);
+ ivec4 samples=ivec4(cloudSamples(lower),cloudSamples(upper));
+ // A tangent can traverse the same shell twice. Integrate the nonempty pieces in ray order.
+ for(int segment=0;segment<4;segment++){
+  int nearest=-1;
+  float start=distance;
+  for(int index=0;index<4;index++){
+   vec2 span=intervals[index];
+   if(span.x<span.y&&span.x<start){nearest=index;start=span.x;}
+  }
+  if(nearest<0||trans<.015)break;
+  marchCloud(origin,d,distance,cloudHeights(nearest/2),intervals[nearest],samples[nearest],accum,trans);
+  intervals[nearest]=vec2(0.0);
+ }
+ return vec4(accum,trans);
+}
+vec3 orbitRadial(vec3 origin){
+ return vec3(origin.x,origin.y+uPlanetRadiusMeters,origin.z)/uPlanetRadiusMeters;
+}
+vec4 planetHorizon(vec3 origin){
+ if(uOrbitView){
+  vec3 radial=orbitRadial(origin);
+  float inverseDistance=inversesqrt(dot(radial,radial));
+  float depression=(sqrt(max(cloudRadialDelta(origin,0.0),0.0))/uPlanetRadiusMeters)*inverseDistance;
+  return vec4(radial*inverseDistance,depression);
+ }
+ float height=max(origin.y,0.0),radius=uPlanetRadiusMeters;
+ vec3 radial=vec3(origin.x,radius+height,origin.z);
+ float inverseDistance=inversesqrt(dot(radial,radial));
+ // Positive cosine of the depression; factoring avoids subtracting two large squares.
+ float depression=sqrt(height*(2.0*radius+height)+dot(origin.xz,origin.xz))*inverseDistance;
+ return vec4(radial*inverseDistance,depression);
+}
+vec3 planetSurfaceNormal(vec3 origin,vec3 direction){
+ if(uOrbitView){
+  // Closest point to the sphere centre, in radii. Recover the near intersection
+  // without subtracting the full view distance from the orbital origin.
+  vec3 transverse=cross(direction,cross(orbitRadial(origin),direction));
+  float halfChord=sqrt(max(0.0,1.0-dot(transverse,transverse)));
+  return normalize(transverse-direction*halfChord);
+ }
+ // Work in radii. Use the factored altitude and rationalized near root.
+ float inverseRadius=1.0/uPlanetRadiusMeters;
+ vec3 radial=origin*inverseRadius+vec3(0.0,1.0,0.0);
+ float delta=cloudRadialDelta(origin,0.0)*inverseRadius*inverseRadius;
+ float b=dot(radial,direction),discriminant=b*b-delta;
+ // Pixels that straddle the limb can fall just outside the sphere.
+ float t=max(-b,0.0);
+ if(b<0.0&&discriminant>0.0)t=delta/(-b+sqrt(discriminant));
+ return normalize(radial+direction*t);
+}
+vec3 planetSurfaceRadiance(vec3 origin,vec3 direction){
+ vec3 n=planetSurfaceNormal(origin,direction);
+ // Broad, seeded mineral variation in body-fixed coordinates.
+ float terrain=smoothstep(.20,.80,skyNoise(n*5.1));
+ vec3 albedo=mix(vec3(.070,.102,.112),vec3(.156,.129,.085),terrain);
+ float sunlight=max(dot(n,uSunDirection),0.0);
+ return albedo*(vec3(.012,.017,.023)+sunlight*vec3(1.14,1.04,.90));
+}
+vec3 celestialSky(vec3 direction,vec3 origin){
+ vec3 d=normalize(direction);
+ float pixel=max(uSkyPixelAngle*.45,.000001);
+ float above=d.y,skyCoverage=1.0,h=max(d.y,0.0);
+ if(uPlanetRadiusMeters>0.0){
+  vec4 horizon=planetHorizon(origin);
+  above=dot(d,horizon.xyz)+horizon.w;
+  // Convert the angular pixel width to the slope of the dot product at the limb.
+  float limbPixel=uOrbitView?pixel*sqrt(max(.0001,1.0-horizon.w*horizon.w)):pixel;
+  skyCoverage=smoothstep(-limbPixel,limbPixel,above);
+  h=clamp(above/(1.0+horizon.w),0.0,1.0);
+ }
  vec3 night=mix(vec3(.006,.009,.018),vec3(.0007,.0015,.004),sqrt(h));
  vec3 day=mix(vec3(.38,.49,.60),vec3(.045,.18,.42),sqrt(h));
  float dusk=exp(-abs(uSunDirection.y)*12.0)*(1.0-h)*(1.0-h);
  vec3 color=mix(night,day,uDaylight)+vec3(.48,.115,.025)*dusk*pow(max(dot(d,uSunDirection)*.5+.5,0.0),6.0);
- float lat=uLatitude;vec3 q=vec3(d.x,d.y*cos(lat)+d.z*sin(lat),-d.y*sin(lat)+d.z*cos(lat));
- float a=uStarAngle; q=vec3(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y,q.z);
- vec2 uv=vec2(fract(atan(q.y,q.x)/6.28318530718),asin(clamp(q.z,-1.0,1.0))/3.14159265359+.5);
- color+=pointStars(q)*(1.0-smoothstep(0.0,.3,uDaylight))*smoothstep(0.0,.12,d.y);
- float sunDot=dot(d,uSunDirection),moonDot=dot(d,uMoonDirection);
- float aa=max(uSkyPixelAngle*.006,.0000001);
- float sunRadius=.006,sunEdge=cos(sunRadius),mu=sqrt(clamp(1.0-(1.0-sunDot*sunDot)/(sunRadius*sunRadius),0.0,1.0));
- vec3 sunNormal=(d-uSunDirection*sunDot)/sunRadius;
- float granulation=.94+.06*skyNoise(sunNormal*70.0);
- color+=vec3(12.0,9.0,5.5)*(.4+.6*mu)*granulation*smoothstep(sunEdge-aa,sunEdge+aa,sunDot)*smoothstep(-.02,.01,d.y);
- // Fixed surface coordinates on the fictional moon; sunlight defines the terminator.
- float radius=.007,disc=1.0-moonDot*moonDot;
- if(moonDot>0.0&&disc<radius*radius){
+ // The local atmosphere and its reflections keep their previous radiance.
+ float spaceBlend=0.0;
+ if(uPlanetRadiusMeters>0.0&&(uOrbitView||origin.y>6000.0))spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
+ vec3 planet=vec3(0.0);
+ if(skyCoverage<1.0){
+  vec3 surface=mix(vec3(.0035,.0045,.007),vec3(.085,.110,.105),uDaylight);
+  planet=mix(surface,color,.45*exp(min(above,0.0)*10.0));
+  if(spaceBlend>0.0)planet=mix(planet,planetSurfaceRadiance(origin,d),spaceBlend);
+  if(skyCoverage<=0.0)return planet;
+ }
+ if(spaceBlend>0.0)color=mix(color,vec3(.0002,.0003,.0005),spaceBlend);
+ if((uDaylight<.3||spaceBlend>0.0)&&above>0.0){
+  float lat=uLatitude;vec3 q=vec3(d.x,d.y*cos(lat)+d.z*sin(lat),-d.y*sin(lat)+d.z*cos(lat));
+  float a=uStarAngle;q=vec3(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y,q.z);
+  float daylightVisibility=1.0-smoothstep(0.0,.3,uDaylight),horizonVisibility=smoothstep(0.0,.12,above);
+  if(spaceBlend>0.0){
+   daylightVisibility=mix(daylightVisibility,1.0,spaceBlend);
+   horizonVisibility=mix(horizonVisibility,1.0,spaceBlend);
+  }
+  color+=pointStars(q)*daylightVisibility*horizonVisibility;
+ }
+ // Chord distance keeps disc edges stable even when their radius is a fraction of a degree.
+ float sunEdge=2.0*sin(uSunRadius*.5),sunDistance=length(d-uSunDirection);
+ float sunAA=min(pixel,sunEdge*.55);
+ if(sunDistance<sunEdge+sunAA&&(uOrbitView||above>-.02)){
+  vec3 sunNormal=(d-uSunDirection*dot(d,uSunDirection))/sin(uSunRadius);
+  float mu=sqrt(clamp(1.0-dot(sunNormal,sunNormal),0.0,1.0));
+  float granulation=.94+.06*skyNoise(sunNormal*70.0);
+  float coverage=1.0-smoothstep(sunEdge-sunAA,sunEdge+sunAA,sunDistance);
+  color+=vec3(12.0,9.0,5.5)*(.4+.6*mu)*granulation*coverage*(uOrbitView?1.0:smoothstep(-.02,.01,above));
+ }
+ // Fixed surface coordinates on the fictional moon; the same disc occludes the sky behind it.
+ float moonEdge=2.0*sin(uMoonRadius*.5),moonDistance=length(d-uMoonDirection);
+ float moonAA=min(pixel,moonEdge*.55);
+ if((uOrbitView||above>0.0)&&moonDistance<moonEdge+moonAA){
  vec3 tangent=normalize(cross(abs(uMoonDirection.y)>.95?vec3(1,0,0):vec3(0,1,0),uMoonDirection)),up=cross(uMoonDirection,tangent);
- vec2 xy=vec2(dot(d,tangent),dot(d,up))/radius;float z=sqrt(max(0.0,1.0-dot(xy,xy)));vec3 surface=vec3(xy,z);
+ vec2 xy=vec2(dot(d,tangent),dot(d,up))/sin(uMoonRadius);xy/=max(1.0,length(xy));
+ float z=sqrt(max(0.0,1.0-dot(xy,xy)));vec3 surface=vec3(xy,z);
  float relief=moonRelief(surface),e=.003;
  vec2 gradient=vec2(moonRelief(normalize(surface+vec3(e,0,0)))-relief,moonRelief(normalize(surface+vec3(0,e,0)))-relief)/e;
  vec3 normal=normalize(tangent*(xy.x-gradient.x*.045)+up*(xy.y-gradient.y*.045)-uMoonDirection*z);
  float incidence=max(dot(normal,uSunDirection),0.0);
  float maria=smoothstep(.36,.65,skyNoise(surface*4.0));float albedo=mix(.18,.42,maria)+relief;
  vec3 lunar=vec3(.94,.93,.89)*albedo*(.006+incidence*2.0);
- color=mix(color,lunar,smoothstep(0.0,.03,d.y));
+ float coverage=1.0-smoothstep(moonEdge-moonAA,moonEdge+moonAA,moonDistance);
+ color=mix(color,lunar,coverage*(uOrbitView?1.0:smoothstep(0.0,.03,above)));
  }
 
- return color;
+ return skyCoverage<1.0?mix(planet,color,skyCoverage):color;
 }
