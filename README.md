@@ -64,6 +64,8 @@ En **Ajustes → Cielo y mundo → Volar por la escena**, la cámara toma la pos
 
 Con radio planetario activo, **Altura de inspección** y el vuelo alcanzan hasta 120.000 m sobre la parcela. El cielo se oscurece gradualmente por encima de 6.000 m y deja entrever el catálogo estelar. Los controles de ascenso y descenso ganan velocidad a gran altura. El vuelo conserva el límite horizontal de la escena y **Sala** conserva su techo interior. Un ancla próxima al último sector admite sólo la altura que cabe en sus coordenadas. Al borrar el radio, la inspección exterior vuelve a admitir hasta 6.000 m.
 
+Para ver el disco completo, fija un radio de **100.000 m**, sube a **120.000 m** y mira hacia abajo. Cambia **Hora del mundo** de las 06:00 a las 18:00. El lado iluminado cambia con la posición de la estrella ficticia y el patrón de color de la superficie se conserva. La superficie distante se funde con el horizonte del visor entre 6 y 100 km.
+
 Desde `0.000.00.054`, el archivo de mundo v1 admite un ancla de vuelo opcional. Para colocar la escena en otro sector, añade este campo al JSON exportado y vuelve a importarlo.
 
 ```json

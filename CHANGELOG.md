@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.058 — iluminación del planeta a gran altura
+
+- El planeta ficticio muestra una cara diurna y otra nocturna. La posición de la estrella y la orientación local de la esfera determinan la luz. El albedo de la superficie distante varía con la semilla del mundo.
+- La transición empieza sobre 6.000 m con radio planetario activo. El cielo y sus reflejos usan el mismo cálculo del disco.
+
+---
+
 # Versión de prueba 0.000.00.057 — ascenso de gran altura
 
 - Con **Radio planetario (m)** activo, el vuelo y la inspección exteriores pueden alcanzar 120.000 m dentro de la parcela. Los límites de Sala y los mundos con radio vacío mantienen su altura anterior.

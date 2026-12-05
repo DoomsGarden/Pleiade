@@ -193,6 +193,25 @@ vec4 planetHorizon(vec3 origin){
  float depression=sqrt(height*(2.0*radius+height)+dot(origin.xz,origin.xz))*inverseDistance;
  return vec4(radial*inverseDistance,depression);
 }
+vec3 planetSurfaceNormal(vec3 origin,vec3 direction){
+ // Work in radii. Use the factored altitude and rationalized near root.
+ float inverseRadius=1.0/uPlanetRadiusMeters;
+ vec3 radial=origin*inverseRadius+vec3(0.0,1.0,0.0);
+ float delta=cloudRadialDelta(origin,0.0)*inverseRadius*inverseRadius;
+ float b=dot(radial,direction),discriminant=b*b-delta;
+ // Pixels that straddle the limb can fall just outside the sphere.
+ float t=max(-b,0.0);
+ if(b<0.0&&discriminant>0.0)t=delta/(-b+sqrt(discriminant));
+ return normalize(radial+direction*t);
+}
+vec3 planetSurfaceRadiance(vec3 origin,vec3 direction){
+ vec3 n=planetSurfaceNormal(origin,direction);
+ // Broad, seeded mineral variation in body-fixed coordinates.
+ float terrain=smoothstep(.20,.80,skyNoise(n*5.1));
+ vec3 albedo=mix(vec3(.070,.102,.112),vec3(.156,.129,.085),terrain);
+ float sunlight=max(dot(n,uSunDirection),0.0);
+ return albedo*(vec3(.012,.017,.023)+sunlight*vec3(1.14,1.04,.90));
+}
 vec3 celestialSky(vec3 direction,vec3 origin){
  vec3 d=normalize(direction);
  float pixel=max(uSkyPixelAngle*.45,.000001);
@@ -207,18 +226,17 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  vec3 day=mix(vec3(.38,.49,.60),vec3(.045,.18,.42),sqrt(h));
  float dusk=exp(-abs(uSunDirection.y)*12.0)*(1.0-h)*(1.0-h);
  vec3 color=mix(night,day,uDaylight)+vec3(.48,.115,.025)*dusk*pow(max(dot(d,uSunDirection)*.5+.5,0.0),6.0);
+ // The local atmosphere and its reflections keep their previous radiance.
+ float spaceBlend=0.0;
+ if(uPlanetRadiusMeters>0.0&&origin.y>6000.0)spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
  vec3 planet=vec3(0.0);
  if(skyCoverage<1.0){
   vec3 surface=mix(vec3(.0035,.0045,.007),vec3(.085,.110,.105),uDaylight);
   planet=mix(surface,color,.45*exp(min(above,0.0)*10.0));
+  if(spaceBlend>0.0)planet=mix(planet,planetSurfaceRadiance(origin,d),spaceBlend);
   if(skyCoverage<=0.0)return planet;
  }
- // A visual transition above the local atmospheric demo, shared by sky and reflections.
- float spaceBlend=0.0;
- if(uPlanetRadiusMeters>0.0&&origin.y>6000.0){
-  spaceBlend=smoothstep(6000.0,100000.0,cloudAltitude(origin));
-  color=mix(color,vec3(.0002,.0003,.0005),spaceBlend);
- }
+ if(spaceBlend>0.0)color=mix(color,vec3(.0002,.0003,.0005),spaceBlend);
  if((uDaylight<.3||spaceBlend>0.0)&&above>0.0){
   float lat=uLatitude;vec3 q=vec3(d.x,d.y*cos(lat)+d.z*sin(lat),-d.y*sin(lat)+d.z*cos(lat));
   float a=uStarAngle;q=vec3(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y,q.z);
