@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.062';
+const VERSION='0.000.00.063';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -490,10 +490,14 @@ function syncOrbitUI(){
  lookButton.setAttribute('aria-pressed',String(Boolean(orbit?.look)));
  $('orbit-altitude-control').hidden=!orbit;
  $('orbit-altitude').disabled=!orbit;
+ const follow=$('orbit-follow');
+ follow.disabled=!orbit;
  if(orbit)syncOrbitAltitude();
+ else follow.checked=false;
 }
 function centerOrbit(){
- orbit.longitude=0;orbit.meridian=0;orbit.look=null;
+ orbit.longitude=0;orbit.meridian=0;orbit.look=null;orbit.tracking=null;
+ $('orbit-follow').checked=false;
  syncOrbitUI();
 }
 function beginOrbit(){
@@ -517,6 +521,7 @@ function wrapOrbitAngle(angle){
 }
 function moveOrbit(longitudeDelta,meridianDelta){
  if(orbit.look){
+  if(longitudeDelta||meridianDelta)stopOrbitTracking();
   orbit.look.yaw=wrapOrbitAngle(orbit.look.yaw+longitudeDelta);
   orbit.look.pitch=Math.max(-polePitch,Math.min(polePitch,orbit.look.pitch+meridianDelta));
   return;
@@ -535,14 +540,42 @@ function orbitalPose(){
  const eye=[back[0]*distance,(back[1]-1)*radius+back[1]*altitude,back[2]*distance];
  return {eye,back,right};
 }
-function aimOrbit(direction){
+function orbitLookAt(direction,screenRight){
  const {back,right}=orbitalPose();
  const up=math.cross(back,right);
  const side=math.dot(direction,right),radial=math.dot(direction,back);
  const horizontal=Math.hypot(side,radial);
- // Azimuth is arbitrary on the vertical axis. Keep the current roll there.
+ // Azimuth is arbitrary on the vertical axis. Keep the current heading there.
  const yaw=horizontal>1e-12?Math.atan2(-side,-radial):(orbit.look?.yaw??0);
- orbit.look={yaw,pitch:Math.atan2(math.dot(direction,up),horizontal)};
+ const look={yaw,pitch:Math.atan2(math.dot(direction,up),horizontal)};
+ if(screenRight){
+  const aimed=orbitalLookAxes(look,back,right,up);
+  look.roll=Math.atan2(math.dot(screenRight,aimed.up),math.dot(screenRight,aimed.right));
+ }
+ return look;
+}
+function orbitalLookAxes({yaw,pitch,roll=0},back,right,up){
+ const s=Math.sin(yaw),c=Math.cos(yaw);
+ const turnedBack=math.add(math.scale(back,c),math.scale(right,s));
+ const lookBack=math.sub(math.scale(turnedBack,Math.cos(pitch)),math.scale(up,Math.sin(pitch)));
+ let lookRight=math.sub(math.scale(right,c),math.scale(back,s));
+ if(roll)lookRight=math.add(math.scale(lookRight,Math.cos(roll)),math.scale(math.cross(lookBack,lookRight),Math.sin(roll)));
+ return {back:lookBack,right:lookRight,up:math.cross(lookBack,lookRight)};
+}
+function celestialLookAxes(direction,roll=0){
+ const back=math.scale(direction,-1);
+ // Both astros stay near the celestial equator, away from this reference axis.
+ const pole=[0,-Math.sin(world.latitude),Math.cos(world.latitude)];
+ let right=math.unit(math.cross(pole,back));
+ if(roll)right=math.add(math.scale(right,Math.cos(roll)),math.scale(math.cross(back,right),Math.sin(roll)));
+ return {back,right,up:math.cross(back,right)};
+}
+function stopOrbitTracking(){
+ $('orbit-follow').checked=false;
+ if(!orbit.tracking)return;
+ const {back,right}=orbit.tracking;
+ orbit.look=orbitLookAt(math.scale(back,-1),right);
+ orbit.tracking=null;
 }
 function surfaceAt(x,z){
  if(state.scene==='biomes')return activeBiome.height(x,z);
@@ -649,13 +682,15 @@ function atmosphericFrame(eye,yaw,pitch){
 function orbitalFrame(){
  const {eye,back,right}=orbitalPose();
  const up=math.cross(back,right);
- if(!orbit.look)return projectedFrame(eye,math.viewFromAxes(eye,right,up,back));
- const {yaw,pitch}=orbit.look;
- const s=Math.sin(yaw),c=Math.cos(yaw);
- const lookRight=math.sub(math.scale(right,c),math.scale(back,s));
- const turnedBack=math.add(math.scale(back,c),math.scale(right,s));
- const lookBack=math.sub(math.scale(turnedBack,Math.cos(pitch)),math.scale(up,Math.sin(pitch)));
- return projectedFrame(eye,math.viewFromAxes(eye,lookRight,math.cross(lookBack,lookRight),lookBack));
+ let axes={back,right,up};
+ if(orbit.tracking){
+  const {target,roll}=orbit.tracking;
+  axes=celestialLookAxes(skyFrame[target],roll);
+  Object.assign(orbit.tracking,axes);
+ }else if(orbit.look){
+  axes=orbitalLookAxes(orbit.look,back,right,up);
+ }
+ return projectedFrame(eye,math.viewFromAxes(eye,axes.right,axes.up,axes.back));
 }
 function cameraFrame(){
  if(orbit)return orbitalFrame();
@@ -916,10 +951,11 @@ function flightReport(){
 }
 function orbitReport(){
  if(!orbit)return null;
- const {meridian,longitude,altitude,look}=orbit;
+ const {meridian,longitude,altitude,tracking}=orbit;
+ const look=tracking?orbitLookAt(math.scale(tracking.back,-1),tracking.right):orbit.look;
  const beyondPole=Math.abs(meridian)>polePitch;
  const latitude=beyondPole?Math.sign(meridian)*Math.PI-meridian:meridian;
- return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look}};
+ return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look},...(tracking&&{followTarget:tracking.target})};
 }
 function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:orbit?0:submittedTriangles,needleBundles:orbit?0:needleBundles,foliageBundles:orbit?0:foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),orbit:orbitReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
@@ -1077,14 +1113,26 @@ function setupUI(){
  $('orbit-look').onclick=()=>{
   if(!orbit)return;
   clearPointerState();
+  stopOrbitTracking();
   orbit.look=orbit.look?null:{yaw:0,pitch:0};
   syncOrbitUI();
   canvas.focus?.({preventScroll:true});
  };
+ const followOrbit=$('orbit-follow');
+ followOrbit.onchange=()=>{if(orbit&&!followOrbit.checked)stopOrbitTracking();};
  const focusOrbitTarget=target=>{
   if(!orbit)return;
   clearPointerState();
-  aimOrbit(celestialFrame(world)[target]);
+  const direction=celestialFrame(world)[target];
+  const look=orbitLookAt(direction);
+  if(followOrbit.checked){
+   const {back,right}=orbitalPose();
+   const screen=orbitalLookAxes(look,back,right,math.cross(back,right));
+   const reference=celestialLookAxes(direction);
+   const roll=Math.atan2(math.dot(screen.right,reference.up),math.dot(screen.right,reference.right));
+   orbit.tracking={...celestialLookAxes(direction,roll),target,roll};
+  }
+  orbit.look=look;
   syncOrbitUI();
   panel(false);
   canvas.focus?.({preventScroll:true});

@@ -1713,3 +1713,78 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.equal(el('orbit-altitude-control').hidden,true);
  console.log('PASS: orbital targeting aims at current rendered star and satellite, preserves observer, optics and world, and allows manual look. Mock only.');
 }
+
+{
+ const latitude=.47;
+ const world={...generateWorld(707),latitude,elapsedDays:.49,planetRadiusMeters:100000000};
+ const read=()=>pleiade.report().orbit;
+ const observer=()=>{const {eye,altitude,longitude,latitude}=read();return {eye,altitude,longitude,latitude};};
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const distance=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+ const changeHour=hour=>{el('sky-hour').value=String(hour);el('sky-hour').oninput();pleiade.render();};
+ const follow=el('orbit-follow');
+ const aim=button=>{follow.checked=true;follow.onchange();el(button).onclick();pleiade.render();};
+ const touches=(id,x,y)=>({pointerType:'touch',pointerId:id,clientX:x,clientY:y});
+ pleiade.applyWorld(world);
+ el('orbit-view').onclick();
+ const drag={pointerType:'mouse',pointerId:711,clientX:250,clientY:250};
+ canvas.onpointerdown(drag);
+ canvas.onpointermove({...drag,clientY:250+(latitude-Math.PI/2)/.006});
+ canvas.onpointerup(drag);
+ const position=observer(),lens=pleiade.report().celestial.opticalFov;
+ const worldBefore=savedWorldJson,writesBefore=worldWrites;
+ el('orbit-star').onclick();pleiade.render();
+ const oneShot=axes();
+ assert.equal(follow.checked,false);
+ aim('orbit-star');
+ assert.equal(read().followTarget,'sun');
+ assert(axes().every((axis,i)=>distance(axis,oneShot[i])<1e-7),'starting tracking keeps the image orientation');
+ let previous=axes();
+ for(const hour of [11.95,12,12.05,12.24]){
+  changeHour(hour);
+  const current=axes();
+  assert(distance(current[2],uniformWrites.get('uSunDirection'))<1e-7);
+  assert(distance(current[0],previous[0])<.07,'the camera does not flip while following across its polar axis');
+  assert.deepEqual(observer(),position);
+  assert.equal(pleiade.report().celestial.opticalFov,lens);
+  previous=current;
+ }
+ canvas.onpointerdown(touches(712,100,100));canvas.onpointerdown(touches(713,200,100));
+ canvas.onpointermove(touches(712,75,100));canvas.onpointermove(touches(713,225,100));
+ canvas.onpointerup({pointerId:712});canvas.onpointerup({pointerId:713});
+ assert(pleiade.report().celestial.opticalFov<lens);
+ assert.equal(read().followTarget,'sun');
+ const altitude=el('orbit-altitude');
+ altitude.value='500';altitude.oninput();pleiade.render();
+ assert(read().altitude>position.altitude);
+ assert.equal(read().followTarget,'sun');
+ const beforeToggle=axes();
+ follow.checked=false;follow.onchange();pleiade.render();
+ assert.equal(read().followTarget,undefined);
+ assert(axes().every((axis,i)=>distance(axis,beforeToggle[i])<1e-7),'stopping tracking preserves camera roll');
+ changeHour(15);
+ assert(axes().every((axis,i)=>distance(axis,beforeToggle[i])<1e-7));
+ aim('orbit-moon');
+ changeHour(18);
+ assert.equal(read().followTarget,'moon');
+ assert(distance(axes()[2],uniformWrites.get('uMoonDirection'))<1e-7);
+ const beforeArrow=axes();
+ arrow('ArrowLeft');pleiade.render();
+ assert.equal(read().followTarget,undefined);
+ assert.equal(follow.checked,false);
+ assert(distance(axes()[2],beforeArrow[2])>.02);
+ const manual=axes();
+ changeHour(20);
+ assert.deepEqual(axes(),manual);
+ aim('orbit-moon');
+ el('orbit-look').onclick();pleiade.render();
+ assert.equal(read().look,null);
+ assert.equal(follow.checked,false);
+ aim('orbit-star');
+ windowEvents.keydown(key('Escape'));
+ assert.equal(read(),null);
+ assert.equal(follow.checked,false);
+ assert.equal(savedWorldJson,worldBefore);
+ assert.equal(worldWrites,writesBefore);
+ console.log('PASS: optional orbital tracking follows the rendered astros across time and the camera pole, preserving zoom, manual handoff and saved world. Mock only.');
+}

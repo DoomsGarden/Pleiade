@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.063 — seguimiento orbital de astros
+
+- Marca **Seguir al enfocar** antes de elegir la estrella o el satélite. La orientación se ajusta al reloj del mundo, con el zoom y la posición orbital intactos. El planeta puede ocultar el astro.
+- Las flechas y el arrastre retoman el giro manual. Los controles de zoom y altitud permiten ajustar la vista durante el seguimiento.
+
+---
+
 # Versión de prueba 0.000.00.062 — enfoque de astros en órbita
 
 - **Enfocar estrella** y **Enfocar satélite** apuntan la cámara hacia el astro en el instante de pulsar el botón. La altitud, la posición orbital y el zoom se conservan. La cámara queda en modo **Mirar**.
