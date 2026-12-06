@@ -1,4 +1,5 @@
 #pragma once
+#include "actor.hpp"
 #include "vegetation.hpp"
 #include <chrono>
 #include <map>
@@ -262,23 +263,6 @@ class ProceduralWorld {
     }
     int capacityLimit() const { return (2 * radius + 3) * (2 * radius + 3); }
 };
-inline M4 rotateX(float angle) {
-    auto m = M4::identity();
-    float c = std::cos(angle), s = std::sin(angle);
-    m.at(1, 1) = c;
-    m.at(1, 2) = -s;
-    m.at(2, 1) = s;
-    m.at(2, 2) = c;
-    return m;
-}
-inline void appendActorPart(Scene &scene, const M4 &pose, V3 size, V3 color) {
-    M4 m = pose * transform({}, size);
-    V3 p{m.at(0, 3), m.at(1, 3), m.at(2, 3)};
-    V3 h{(std::abs(m.at(0, 0)) + std::abs(m.at(0, 1)) + std::abs(m.at(0, 2))) * .5f,
-         (std::abs(m.at(1, 0)) + std::abs(m.at(1, 1)) + std::abs(m.at(1, 2))) * .5f,
-         (std::abs(m.at(2, 0)) + std::abs(m.at(2, 1)) + std::abs(m.at(2, 2))) * .5f};
-    scene.objects.push_back({p, h, MeshType::Cube, {m, {color.x, color.y, color.z, 1}, {.8f, 0, 0, 0}}});
-}
 inline void appendActors(Scene &scene, double time, int count) {
     for (int i = 0; i < count; ++i) {
         float phase = float(time * 4 + i * .7), x = 4 + (i % 6) * 7.f,
@@ -286,24 +270,9 @@ inline void appendActors(Scene &scene, double time, int count) {
         // Avoid the first pavilion footprint. These are animation probes, not navigation agents.
         if (x > 10 && x < 22 && z > 11 && z < 23)
             x += 18;
-        M4 root = transform({x, terrainHeight(x, z), z}, {1, 1, 1});
-        V3 cloth{.08f + .03f * (i % 4), .20f, .38f}, skin{.62f, .38f, .21f}, boots{.045f, .05f, .065f};
-        auto part = [&](M4 pose, V3 size, V3 color) {
-            appendActorPart(scene, root * pose, size, color);
-        };
-        part(transform({0, 1.1f, 0}, {1, 1, 1}), {.46f, .6f, .27f}, cloth);
-        part(transform({0, 1.64f, 0}, {1, 1, 1}), {.27f, .32f, .27f}, skin);
-        for (int side : {-1, 1}) {
-            float swing = std::sin(phase + (side == 1 ? pi : 0)) * .45f;
-            auto thigh = transform({side * .14f, .82f, 0}, {1, 1, 1}) * rotateX(swing);
-            part(thigh * transform({0, -.21f, 0}, {1, 1, 1}), {.17f, .42f, .18f}, cloth);
-            auto knee = thigh * transform({0, -.42f, 0}, {1, 1, 1}) *
-                        rotateX(std::max(0.f, -std::sin(phase + (side == 1 ? pi : 0))) * .65f);
-            part(knee * transform({0, -.17f, 0}, {1, 1, 1}), {.16f, .34f, .17f}, boots);
-            part(knee * transform({0, -.35f, .06f}, {1, 1, 1}), {.19f, .12f, .30f}, boots);
-            auto arm = transform({side * .32f, 1.36f, 0}, {1, 1, 1}) * rotateX(-swing);
-            part(arm * transform({0, -.28f, 0}, {1, 1, 1}), {.13f, .56f, .14f}, cloth);
-        }
+        ActorPalette palette = fieldActor;
+        palette.jacket = palette.jacket * (.90f + .11f * (i % 4));
+        appendActor(scene, {x, terrainHeight(x, z), z}, {0, 0, 1}, palette, phase, true);
     }
 }
 inline Camera worldTour(double seconds, bool strategy) {
