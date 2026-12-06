@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.060';
+const VERSION='0.000.00.061';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -485,18 +485,23 @@ function syncOrbitUI(){
  button.setAttribute('aria-pressed',String(Boolean(orbit)));
  button.textContent=orbit?'Volver a la parcela':'Vista orbital';
  $('height').hidden=Boolean(orbit);
+ const lookButton=$('orbit-look');
+ lookButton.hidden=!orbit;
+ lookButton.setAttribute('aria-pressed',String(Boolean(orbit?.look)));
  $('orbit-altitude-control').hidden=!orbit;
  $('orbit-altitude').disabled=!orbit;
  if(orbit)syncOrbitAltitude();
 }
-function centerOrbit(){orbit.longitude=0;orbit.meridian=0;}
+function centerOrbit(){
+ orbit.longitude=0;orbit.meridian=0;orbit.look=null;
+ syncOrbitUI();
+}
 function beginOrbit(){
  if(!state.ready||orbit||!canOrbit())return;
  endFlight(true);
  clearPointerState();
  orbit={previousFov:opticalFov,altitude:planetaryCeiling};
  centerOrbit();
- syncOrbitUI();
 }
 function endOrbit(){
  if(!orbit)return;
@@ -511,6 +516,11 @@ function wrapOrbitAngle(angle){
  return Math.abs(angle)<=Math.PI?angle:((angle+Math.PI)%turn+turn)%turn-Math.PI;
 }
 function moveOrbit(longitudeDelta,meridianDelta){
+ if(orbit.look){
+  orbit.look.yaw=wrapOrbitAngle(orbit.look.yaw+longitudeDelta);
+  orbit.look.pitch=Math.max(-polePitch,Math.min(polePitch,orbit.look.pitch+meridianDelta));
+  return;
+ }
  orbit.longitude=wrapOrbitAngle(orbit.longitude+longitudeDelta);
  orbit.meridian=wrapOrbitAngle(orbit.meridian+meridianDelta);
 }
@@ -627,11 +637,19 @@ function atmosphericFrame(eye,yaw,pitch){
  const view=math.viewFromAxes(eye,right,math.cross(back,right),back);
  return projectedFrame(eye,view,true);
 }
+function orbitalFrame(){
+ const {eye,back,right}=orbitalPose();
+ const up=math.cross(back,right);
+ if(!orbit.look)return projectedFrame(eye,math.viewFromAxes(eye,right,up,back));
+ const {yaw,pitch}=orbit.look;
+ const s=Math.sin(yaw),c=Math.cos(yaw);
+ const lookRight=math.sub(math.scale(right,c),math.scale(back,s));
+ const turnedBack=math.add(math.scale(back,c),math.scale(right,s));
+ const lookBack=math.sub(math.scale(turnedBack,Math.cos(pitch)),math.scale(up,Math.sin(pitch)));
+ return projectedFrame(eye,math.viewFromAxes(eye,lookRight,math.cross(lookBack,lookRight),lookBack));
+}
 function cameraFrame(){
- if(orbit){
-  const {eye,back,right}=orbitalPose();
-  return projectedFrame(eye,math.viewFromAxes(eye,right,math.cross(back,right),back));
- }
+ if(orbit)return orbitalFrame();
  if(flight)return atmosphericFrame(flight.position.relativeTo(flightAnchor),flight.yaw,flight.pitch);
  if(state.underwater&&state.scene==='shore'){
   const z=state.waterMode==='falls'?-7:-6;
@@ -889,10 +907,10 @@ function flightReport(){
 }
 function orbitReport(){
  if(!orbit)return null;
- const {meridian,longitude,altitude}=orbit;
+ const {meridian,longitude,altitude,look}=orbit;
  const beyondPole=Math.abs(meridian)>polePitch;
  const latitude=beyondPole?Math.sign(meridian)*Math.PI-meridian:meridian;
- return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude};
+ return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look}};
 }
 function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:orbit?0:submittedTriangles,needleBundles:orbit?0:needleBundles,foliageBundles:orbit?0:foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),orbit:orbitReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
@@ -1047,6 +1065,13 @@ function setupUI(){
   beginOrbit();
   if(orbit){panel(false);canvas.focus?.({preventScroll:true});}
  };
+ $('orbit-look').onclick=()=>{
+  if(!orbit)return;
+  clearPointerState();
+  orbit.look=orbit.look?null:{yaw:0,pitch:0};
+  syncOrbitUI();
+  canvas.focus?.({preventScroll:true});
+ };
  $('flight-return').onclick=()=>endFlight(true);
  const movement={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',KeyE:'rise',KeyQ:'sink'};
  window.addEventListener('keydown',event=>{
@@ -1092,7 +1117,10 @@ function setupUI(){
   }else{
    zoomView(previous.d/span);
   }
-  if(orbit){moveOrbit(-dx*.006,dy*.006);return;}
+  if(orbit){
+   if(!orbit.look)moveOrbit(-dx*.006,dy*.006);
+   return;
+  }
   const c=cameraFrame(),speed=camera.distance*.0015;
   const panForward=inspection?[Math.sin(camera.yaw),0,Math.cos(camera.yaw)]:[c.forward[0],0,c.forward[2]];
   camera.target=math.add(camera.target,math.add(math.scale(c.right,-dx*speed),math.scale(panForward,dy*speed)));

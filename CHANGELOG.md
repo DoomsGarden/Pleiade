@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.061 — mirada libre en órbita
+
+- El botón **Mirar** permite orientar la cámara orbital hacia el cielo o el borde del planeta desde el punto actual. Arrastre y flechas cambian hacia dónde mira la cámara. La posición, la altitud y la lente se conservan.
+- Pulsa el botón otra vez para mirar al centro. **Centrar** también vuelve a colocar la cámara sobre la parcela y **Esc** recupera la vista local.
+
+---
+
 # Versión de prueba 0.000.00.060 — altitud orbital ajustable
 
 - **Altitud orbital** cambia la distancia real de la cámara de 120 km a tres radios sobre la superficie. Mantiene el rumbo, la lente y el archivo de mundo. La entrada en órbita conserva la altitud inicial de 120 km.

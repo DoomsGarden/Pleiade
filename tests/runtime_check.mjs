@@ -40,7 +40,7 @@ const constants=new Map();const mk=()=>({id:++id});const methods={NO_ERROR:0,
  },
 };function draw(){if(boundFbo)for(const unit of currentProgram.samplers.values())assert(!attachments.get(boundFbo).has(textures.get(unit)),'texture feedback loop');drawCalls++;}
 const gl=new Proxy(methods,{get(t,p){if(p in t)return t[p];if(/^[A-Z_0-9]+$/.test(p)){if(!constants.has(p))constants.set(p,100+constants.size);return constants.get(p);}return ()=>{};}});
-const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{id,hidden:false,checked:true,value:'balanced',width:0,height:0,textContent:'',dataset:{},listeners:{},style:{},classList:{toggle(){}},setAttribute(){},querySelector(){return el('child-'+id)},addEventListener(n,f){this.listeners[n]=f},getContext(){return gl},setPointerCapture(){}});return elements.get(id);}
+const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{id,hidden:false,checked:true,value:'balanced',width:0,height:0,textContent:'',dataset:{},listeners:{},style:{},attributes:{},classList:{toggle(){}},setAttribute(name,value){this.attributes[name]=String(value);},querySelector(){return el('child-'+id)},addEventListener(n,f){this.listeners[n]=f},getContext(){return gl},setPointerCapture(){}});return elements.get(id);}
 const buttons=['shore','materials','building','biomes','hall'].map(name=>{const b=el(name);b.dataset.scene=name;return b;});
 globalThis.document={hidden:false,getElementById:el,querySelectorAll:()=>buttons,addEventListener(){}};
 globalThis.window=globalThis;globalThis.innerWidth=1200;globalThis.innerHeight=800;globalThis.devicePixelRatio=2;globalThis.location={search:''};const windowEvents={};globalThis.addEventListener=(type,listener)=>{windowEvents[type]=listener;};let nextFrame;globalThis.requestAnimationFrame=callback=>{nextFrame=callback;return 1;};globalThis.cancelAnimationFrame=()=>{};
@@ -1388,7 +1388,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  button.onclick();
  assert.equal(el('panel').hidden,true);
  assert.equal(button.textContent,'Volver a la parcela');
- assert.deepEqual(currentOrbit(),{eye:[0,120000,0],altitude:120000,longitude:0,latitude:0});
+ assert.deepEqual(currentOrbit(),{eye:[0,120000,0],altitude:120000,longitude:0,latitude:0,look:null});
  assert.deepEqual(pleiade.world.flightAnchor,farFlightAnchor);
  const passesBefore=drawCalls,cloudsBefore=pleiade.report().cloudCache.updates,shadowsBefore=shadowPasses;
  pleiade.render();
@@ -1528,7 +1528,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.deepEqual([currentOrbit().longitude,currentOrbit().latitude],direction);
  assert.equal(currentFov(),fov);
  el('reset').onclick();
- assert.deepEqual(currentOrbit(),{eye:[0,300000000,0],altitude:300000000,longitude:0,latitude:0});
+ assert.deepEqual(currentOrbit(),{eye:[0,300000000,0],altitude:300000000,longitude:0,latitude:0,look:null});
  assert.equal(currentFov(),fov);
 
  const fractionalRadius=100000.875;
@@ -1556,4 +1556,123 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.equal(group.hidden,true);
  assert.equal(slider.disabled,true);
  console.log('PASS: logarithmic orbital altitude, exact endpoints, radio changes, camera direction and FOV, and local restoration. Mock only.');
+}
+
+{
+ const radius=100000000,world={...generateWorld(705),planetRadiusMeters:radius,flightAnchor:farFlightAnchor};
+ const orbit=()=>pleiade.report().orbit;
+ const fov=()=>pleiade.report().celestial.opticalFov;
+ const orbitPose=()=>{const {look,...pose}=orbit();return pose;};
+ const lookButton=el('orbit-look');
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const distance=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+ const dot=(a,b)=>a.reduce((sum,value,index)=>sum+value*b[index],0);
+ const pointer=(pointerId,clientX,clientY,pointerType='mouse')=>({pointerId,clientX,clientY,pointerType});
+ pleiade.useScene('shore');pleiade.applyWorld(world);
+ pleiade.setAtmosphere({altitude:420,fov:54});pleiade.render();
+ const parcelEye=uniformWrites.get('uCameraEye'),parcelAxes=axes();
+ const savedBefore=savedWorldJson,writesBefore=worldWrites;
+ assert.equal(lookButton.hidden,true);
+ lookButton.onclick();
+ assert.equal(orbit(),null);
+ el('orbit-view').onclick();
+ assert.equal(lookButton.hidden,false);
+ assert.equal(lookButton.attributes['aria-pressed'],'false');
+ arrow('ArrowLeft');
+ for(let i=0;i<16;i++)arrow('ArrowUp');
+ pleiade.render();
+ const from=orbitPose(),centered=axes();
+ lookButton.onclick();pleiade.render();
+ assert.deepEqual(orbitPose(),from);
+ assert.deepEqual(orbit().look,{yaw:0,pitch:0});
+ assert.equal(lookButton.attributes['aria-pressed'],'true');
+ assert(axes().every((axis,index)=>distance(axis,centered[index])<1e-7));
+
+ for(let i=0;i<31;i++)arrow('ArrowLeft');
+ pleiade.render();
+ const approachingSeam=axes()[2];
+ assert(orbit().look.yaw>3&&orbit().look.yaw<Math.PI);
+ assert(dot(approachingSeam,centered[2])<-.99,'the camera can face away from the planet');
+ arrow('ArrowLeft');pleiade.render();
+ assert(orbit().look.yaw< -3&&orbit().look.yaw>=-Math.PI);
+ assert(distance(axes()[2],approachingSeam)<.11,'orientation stays continuous across the yaw seam');
+ assert.deepEqual(orbitPose(),from);
+
+ for(const [arrowKey,sign] of [['ArrowUp',1],['ArrowDown',-1]]){
+  for(let i=0;i<40;i++)arrow(arrowKey);
+  pleiade.render();
+  const [right,up,forward]=axes();
+  assert.equal(orbit().look.pitch,sign*Math.PI/2);
+  assert(distance(forward,centered[1].map(value=>sign*value))<1e-7);
+  for(const axis of [right,up,forward])assert(Math.abs(Math.hypot(...axis)-1)<1e-7);
+  assert(Math.abs(dot(right,up))<1e-7&&Math.abs(dot(right,forward))<1e-7&&Math.abs(dot(up,forward))<1e-7);
+  arrow('ArrowLeft');pleiade.render();
+  assert(distance(axes()[2],forward)<1e-7,'yaw preserves the polar sight line');
+  assert.deepEqual(orbitPose(),from);
+  const polarLook=orbit().look,polarFov=fov();
+  canvas.onpointerdown(pointer(605,100,100,'touch'));
+  canvas.onpointerdown(pointer(606,100,200,'touch'));
+  const outward=sign===1?[[606,225],[605,75]]:[[605,75],[606,225]];
+  for(const [id,y] of outward)canvas.onpointermove(pointer(id,100,y,'touch'));
+  canvas.onpointerup({pointerId:605});canvas.onpointerup({pointerId:606});
+  assert(fov()<polarFov,'pinch still adjusts the lens at both pitch limits');
+  assert.deepEqual(orbit().look,polarLook,'a pinch never tilts the polar sight line');
+  el('optical-fov').value=String(polarFov);el('optical-fov').oninput();
+ }
+ lookButton.onclick();pleiade.render();
+ assert.equal(orbit().look,null);
+ assert.deepEqual(axes(),centered);
+ assert.deepEqual(orbitPose(),from);
+
+ lookButton.onclick();
+ canvas.onpointerdown(pointer(602,100,100));
+ canvas.onpointermove(pointer(602,155,145));
+ canvas.onpointerup({pointerId:602});
+ const afterDrag=orbit().look;
+ assert(afterDrag.yaw<0&&afterDrag.pitch>0);
+ assert.deepEqual(orbitPose(),from);
+ canvas.onpointerdown(pointer(603,100,100,'touch'));
+ canvas.onpointerdown(pointer(604,200,100,'touch'));
+ canvas.onpointermove(pointer(603,75,100,'touch'));
+ canvas.onpointermove(pointer(604,225,100,'touch'));
+ canvas.onpointerup({pointerId:603});canvas.onpointerup({pointerId:604});
+ assert(fov()<54);
+ assert(Math.abs(orbit().look.yaw-afterDrag.yaw)<1e-12);
+ assert.equal(orbit().look.pitch,afterDrag.pitch);
+ assert.deepEqual(orbitPose(),from);
+
+ const altitude=el('orbit-altitude');
+ altitude.value='800';altitude.oninput();pleiade.render();
+ const higher=orbitPose(),lookFov=fov();
+ assert(higher.altitude>from.altitude);
+ assert.equal(higher.longitude,from.longitude);
+ assert.equal(higher.latitude,from.latitude);
+ assert.deepEqual(orbit().look,afterDrag);
+ assert.deepEqual(uniformWrites.get('uSkyObserver'),higher.eye);
+ el('reset').onclick();pleiade.render();
+ assert.deepEqual(orbit(),{eye:[0,higher.altitude,0],altitude:higher.altitude,longitude:0,latitude:0,look:null});
+ assert.equal(lookButton.attributes['aria-pressed'],'false');
+ assert.equal(fov(),lookFov);
+ canvas.onpointerdown(pointer(607,100,100,'touch'));
+ canvas.onpointerdown(pointer(608,200,100,'touch'));
+ canvas.onpointermove(pointer(607,140,100,'touch'));
+ canvas.onpointermove(pointer(608,240,100,'touch'));
+ canvas.onpointerup({pointerId:607});canvas.onpointerup({pointerId:608});
+ assert.notEqual(orbit().eye[0],0,'two-finger panning still moves a centered orbit');
+ assert.equal(fov(),lookFov);
+ const beforeArrow=orbit().eye;
+ arrow('ArrowRight');
+ assert.notDeepEqual(orbit().eye,beforeArrow,'arrow keys move the orbit again after recentering');
+ lookButton.onclick();arrow('ArrowDown');
+ windowEvents.keydown(key('Escape'));pleiade.render();
+ assert.equal(orbit(),null);
+ assert.equal(lookButton.hidden,true);
+ assert.equal(lookButton.attributes['aria-pressed'],'false');
+ assert.equal(fov(),54);
+ assert.deepEqual(uniformWrites.get('uCameraEye'),parcelEye);
+ assert.deepEqual(axes(),parcelAxes);
+ assert.equal(savedWorldJson,savedBefore);
+ assert.equal(worldWrites,writesBefore);
+ assert.deepEqual(pleiade.world,world);
+ console.log('PASS: orbital free look across the yaw seam and pitch poles, fixed observer, gestures, optics and exact view restoration. Mock only.');
 }
