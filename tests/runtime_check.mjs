@@ -1676,3 +1676,40 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.deepEqual(pleiade.world,world);
  console.log('PASS: orbital free look across the yaw seam and pitch poles, fixed observer, gestures, optics and exact view restoration. Mock only.');
 }
+
+{
+ const world={...generateWorld(706),elapsedDays:.74,planetRadiusMeters:100000000};
+ const forward=()=>uniformWrites.get('uCameraForward');
+ const lookButton=el('orbit-look');
+ const observer=()=>{
+  const {eye,altitude,longitude,latitude}=pleiade.report().orbit;
+  return {eye,altitude,longitude,latitude,fov:pleiade.report().celestial.opticalFov};
+ };
+ pleiade.applyWorld(world);
+ const worldBefore=savedWorldJson,worldWritesBefore=worldWrites;
+ el('orbit-star').onclick();
+ assert.equal(pleiade.report().orbit,null);
+ el('orbit-view').onclick();
+ arrow('ArrowLeft');arrow('ArrowUp');el('plus').onclick();
+ const altitude=el('orbit-altitude');
+ altitude.value='800';altitude.oninput();
+ const from=observer();
+ for(const [button,uniform] of [['orbit-star','uSunDirection'],['orbit-moon','uMoonDirection']]){
+  el('settings').onclick();
+  assert.equal(el('panel').hidden,false);
+  el(button).onclick();pleiade.render();
+  assert.equal(el('panel').hidden,true);
+  assert.equal(lookButton.attributes['aria-pressed'],'true');
+  assert.deepEqual(observer(),from);
+  const target=uniformWrites.get(uniform);
+  assert(Math.hypot(...forward().map((value,i)=>value-target[i]))<1e-7,`${button} aligns the actual rendered camera`);
+  arrow('ArrowRight');pleiade.render();
+  assert(Math.hypot(...forward().map((value,i)=>value-target[i]))>.01,'manual look takes over');
+  assert.deepEqual(observer(),from);
+ }
+ assert.equal(savedWorldJson,worldBefore);
+ assert.equal(worldWrites,worldWritesBefore);
+ windowEvents.keydown(key('Escape'));
+ assert.equal(el('orbit-altitude-control').hidden,true);
+ console.log('PASS: orbital targeting aims at current rendered star and satellite, preserves observer, optics and world, and allows manual look. Mock only.');
+}

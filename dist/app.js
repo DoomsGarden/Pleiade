@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.061';
+const VERSION='0.000.00.062';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -534,6 +534,15 @@ function orbitalPose(){
  const right=[-c,s,0];
  const eye=[back[0]*distance,(back[1]-1)*radius+back[1]*altitude,back[2]*distance];
  return {eye,back,right};
+}
+function aimOrbit(direction){
+ const {back,right}=orbitalPose();
+ const up=math.cross(back,right);
+ const side=math.dot(direction,right),radial=math.dot(direction,back);
+ const horizontal=Math.hypot(side,radial);
+ // Azimuth is arbitrary on the vertical axis. Keep the current roll there.
+ const yaw=horizontal>1e-12?Math.atan2(-side,-radial):(orbit.look?.yaw??0);
+ orbit.look={yaw,pitch:Math.atan2(math.dot(direction,up),horizontal)};
 }
 function surfaceAt(x,z){
  if(state.scene==='biomes')return activeBiome.height(x,z);
@@ -1072,6 +1081,17 @@ function setupUI(){
   syncOrbitUI();
   canvas.focus?.({preventScroll:true});
  };
+ const focusOrbitTarget=target=>{
+  if(!orbit)return;
+  clearPointerState();
+  aimOrbit(celestialFrame(world)[target]);
+  syncOrbitUI();
+  panel(false);
+  canvas.focus?.({preventScroll:true});
+  if(state.paused)render();
+ };
+ $('orbit-star').onclick=()=>focusOrbitTarget('sun');
+ $('orbit-moon').onclick=()=>focusOrbitTarget('moon');
  $('flight-return').onclick=()=>endFlight(true);
  const movement={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',KeyE:'rise',KeyQ:'sink'};
  window.addEventListener('keydown',event=>{

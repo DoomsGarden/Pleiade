@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.062 — enfoque de astros en órbita
+
+- **Enfocar estrella** y **Enfocar satélite** apuntan la cámara hacia el astro en el instante de pulsar el botón. La altitud, la posición orbital y el zoom se conservan. La cámara queda en modo **Mirar**.
+- Los astros siguen sujetos a la ocultación del planeta y a la hora del mundo.
+
+---
+
 # Versión de prueba 0.000.00.061 — mirada libre en órbita
 
 - El botón **Mirar** permite orientar la cámara orbital hacia el cielo o el borde del planeta desde el punto actual. Arrastre y flechas cambian hacia dónde mira la cámara. La posición, la altitud y la lente se conservan.
