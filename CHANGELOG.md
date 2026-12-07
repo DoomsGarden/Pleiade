@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.065 — vuelta al vuelo desde órbita
+
+- Al abrir **Vista orbital** durante el vuelo, la cámara anterior queda suspendida. **Volver al vuelo** y **Esc** recuperan su posición, orientación y lente. Puedes seguir volando desde ese punto.
+- Entrar desde la parcela conserva el regreso directo a la vista local. Cambiar de escena o cargar otro mundo descarta el vuelo suspendido.
+
+---
+
 # Versión de prueba 0.000.00.064 — desplazamiento con mirada orbital
 
 - Pulsa **Mover** durante la mirada libre o el seguimiento de un astro para cambiar de posición alrededor del planeta con el arrastre o las flechas. La orientación elegida y el seguimiento se conservan. El planeta puede entrar o salir de la línea de visión al moverte.

@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.064';
+const VERSION='0.000.00.065';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -455,6 +455,10 @@ function focusRiverBridge(){
 }
 function clearFlightInputs(){flightKeys.clear();flightButtons.clear();}
 function clearPointerState(){pointers.clear();gesture=null;clearFlightInputs();}
+function syncFlightControls(){
+ $('flight-controls').hidden=!flight;$('orbit-controls').hidden=Boolean(flight);
+ $('fly').setAttribute('aria-pressed',String(Boolean(flight)));
+}
 function endFlight(restoreView=false){
  if(!flight)return;
  if(restoreView){
@@ -463,8 +467,7 @@ function endFlight(restoreView=false){
   $('dive').textContent=state.underwater?'Volver a la superficie':'Mirar bajo el agua';
  }
  flight=null;clearPointerState();
- $('flight-controls').hidden=true;$('orbit-controls').hidden=false;
- $('fly').setAttribute('aria-pressed','false');
+ syncFlightControls();
 }
 function canOrbit(){return world.planetRadiusMeters!==undefined&&!inHall();}
 function maxOrbitAltitude(){return Math.floor(3*world.planetRadiusMeters);}
@@ -483,7 +486,7 @@ function syncOrbitUI(){
  const button=$('orbit-view');
  button.disabled=!canOrbit();
  button.setAttribute('aria-pressed',String(Boolean(orbit)));
- button.textContent=orbit?'Volver a la parcela':'Vista orbital';
+ button.textContent=!orbit?'Vista orbital':orbit.previousFlight?'Volver al vuelo':'Volver a la parcela';
  $('height').hidden=Boolean(orbit);
  const lookButton=$('orbit-look');
  lookButton.hidden=!orbit;
@@ -505,16 +508,19 @@ function centerOrbit(){
 }
 function beginOrbit(){
  if(!state.ready||orbit||!canOrbit())return;
+ const previousFlight=flight;
  endFlight(true);
  clearPointerState();
- orbit={previousFov:opticalFov,altitude:planetaryCeiling};
+ orbit={previousFov:opticalFov,previousFlight,altitude:planetaryCeiling};
  centerOrbit();
 }
-function endOrbit(){
+function endOrbit(resumeFlight=false){
  if(!orbit)return;
- setOpticalFov(orbit.previousFov);
+ const {previousFov,previousFlight}=orbit;
+ setOpticalFov(previousFov);
  orbit=null;
  clearPointerState();
+ if(resumeFlight&&previousFlight)activateFlight(previousFlight);
  cloudKey='';shadowDirty=true;
  syncOrbitUI();
 }
@@ -637,23 +643,25 @@ function fitFlightAltitude(anchor=flightAnchor,limit=flightCeiling()){
   showFlightHeight(altitude);
  }
 }
+function activateFlight(pose){
+ flight=pose;
+ state.underwater=false;$('dive').textContent='Mirar bajo el agua';skyView=false;
+ cloudBuiltAt=-Infinity;
+ syncFlightControls();
+ showFlightHeight(flight.position.relativeTo(flightAnchor)[1]);
+}
 function beginFlight(){
  if(!state.ready||flight)return;
- endOrbit();
+ endOrbit(true);
+ if(flight)return;
  const {eye,forward}=cameraFrame();
  const fromInspection=skyView&&!state.underwater;
  const yaw=fromInspection?camera.yaw:Math.atan2(forward[0],forward[2]);
  const pitch=fromInspection?camera.pitch:Math.atan2(forward[1],Math.hypot(forward[0],forward[2]));
  clearPointerState();
  const start=fly(eye,yaw,[0,0,0],0,flightEdge(),surfaceAt,undefined,undefined,flightCeiling());
- flight={position:flightAnchor.translated(start),yaw,pitch,
-  previousView:{skyView,underwater:state.underwater}};
- state.underwater=false;$('dive').textContent='Mirar bajo el agua';skyView=false;
- // The starting altitude can jump across layers even when the frame clock is paused.
- cloudBuiltAt=-Infinity;
- $('flight-controls').hidden=false;$('orbit-controls').hidden=true;
- $('fly').setAttribute('aria-pressed','true');
- showFlightHeight(start[1]);
+ activateFlight({position:flightAnchor.translated(start),yaw,pitch,
+  previousView:{skyView,underwater:state.underwater}});
 }
 function flightEdge(){
  return inHall()?hallBounds:state.scene==='biomes'?43:state.scene==='shore'?45:15;
@@ -806,6 +814,7 @@ function restoreWorldSettings(w){
  const {climate:settings,...sky}=validateWorld(w);
  const anchor=readFlightAnchor(sky.flightAnchor);
  if(flight)fitFlightAltitude(anchor,flightCeiling(sky,anchor));
+ if(orbit)orbit.previousFlight=null;
  flightAnchor=anchor;
  world=sky;
  if(settings){
@@ -1115,9 +1124,20 @@ function setupUI(){
  $('waves').onchange=()=>{state.waveStrength=Number($('waves').value);};
  $('quality').onchange=()=>setQuality($('quality').value);
  $('capture').onclick=()=>{if(!state.ready){toast('La escena aún no está disponible.');return;}capturePending=true;if(state.paused)render();};$('report').onclick=()=>download(new Blob([JSON.stringify(report(),null,2)],{type:'application/json'}),'Pleiade-tablet-informe.json');
- $('fly').onclick=()=>{panel(false);if(flight)endFlight(true);else beginFlight();};
+ $('fly').onclick=()=>{
+  panel(false);
+  if(flight)endFlight(true);
+  else{
+   beginFlight();
+   if(flight)canvas.focus?.({preventScroll:true});
+  }
+ };
+ const returnFromOrbit=()=>{
+  endOrbit(true);
+  if(flight){panel(false);canvas.focus?.({preventScroll:true});}
+ };
  $('orbit-view').onclick=()=>{
-  if(orbit){endOrbit();return;}
+  if(orbit){returnFromOrbit();return;}
   beginOrbit();
   if(orbit){panel(false);canvas.focus?.({preventScroll:true});}
  };
@@ -1162,9 +1182,13 @@ function setupUI(){
  $('flight-return').onclick=()=>endFlight(true);
  const movement={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',KeyE:'rise',KeyQ:'sink'};
  window.addEventListener('keydown',event=>{
-  if(event.code==='Escape'&&orbit){endOrbit();return;}
+  if(event.code==='Escape'){
+   if(event.repeat)return;
+   if(orbit)returnFromOrbit();
+   else if(flight)endFlight(true);
+   return;
+  }
   if(!flight)return;
-  if(event.code==='Escape'){endFlight(true);return;}
   if(!$('panel').hidden||event.target?.matches?.('input,select,textarea,[contenteditable]'))return;
   const command=movement[event.code];
   if(command){event.preventDefault();flightKeys.add(command);}

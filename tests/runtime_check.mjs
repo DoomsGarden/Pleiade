@@ -1437,13 +1437,17 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert(shadowPasses>shadowsBefore,'return regenerates local shadows');
 
  el('fly').onclick();
- assert(pleiade.report().flight);
+ const flightBeforeOrbit=pleiade.report().flight;
+ assert(flightBeforeOrbit);
  button.onclick();
  assert.equal(pleiade.report().flight,null);
  assert(currentOrbit());
+ assert.equal(button.textContent,'Volver al vuelo');
  button.onclick();pleiade.render();
  assert.equal(currentOrbit(),null);
- assert.deepEqual(uniformWrites.get('uCameraEye'),parcelEye,'entering orbit from flight preserves the pre-flight inspection');
+ assert.deepEqual(pleiade.report().flight,flightBeforeOrbit);
+ el('flight-return').onclick();pleiade.render();
+ assert.deepEqual(uniformWrites.get('uCameraEye'),parcelEye,'leaving the resumed flight preserves the pre-flight inspection');
  button.onclick();el('fly').onclick();
  assert.equal(currentOrbit(),null);
  assert(pleiade.report().flight);
@@ -1862,4 +1866,68 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.equal(savedWorldJson,worldBefore);
  assert.equal(worldWrites,writesBefore);
  console.log('PASS: orbital movement preserves free or tracked orientation and lens across poles, supports touch, and restores manual look. Mock only.');
+}
+
+{
+ const world={...generateWorld(709),planetRadiusMeters:100000000,flightAnchor:farFlightAnchor};
+ const read=()=>pleiade.report();
+ const launch=el('fly'),orbitButton=el('orbit-view');
+ const axes=()=>['Eye','Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const clearFlight=()=>windowEvents.keydown(key('Escape'));
+ pleiade.useScene('shore');pleiade.applyWorld(world);
+ pleiade.setAtmosphere({altitude:6700,clouds:.4,fov:49});
+ pleiade.camera.target=[8,1,-5];
+ pleiade.setTime(2);
+ const inspection=axes();
+ launch.onclick();pleiade.render();
+ const initial=read().flight,initialAxes=axes();
+ assert.notEqual(initial.sector[0],farFlightAnchor.sector[0]);
+ const savedBefore=savedWorldJson,writesBefore=worldWrites;
+ const hold={button:0,pointerId:730};
+ el('fly-right').onpointerdown(hold);
+ windowEvents.keydown(key('KeyE'));
+ orbitButton.onclick();pleiade.render();
+ assert.equal(read().flight,null);
+ assert.equal(el('flight-controls').hidden,true);
+ assert.equal(orbitButton.textContent,'Volver al vuelo');
+ assert.equal(uniformWrites.get('uOrbitView'),1);
+ el('orbit-move').onclick();arrow('ArrowLeft');el('minus').onclick();
+ assert.notEqual(read().celestial.opticalFov,49);
+ el('settings').onclick();
+ clearFlight();pleiade.render();
+ assert.equal(read().orbit,null);
+ assert.deepEqual(read().flight,initial);
+ assert.deepEqual(axes(),initialAxes);
+ assert.equal(read().celestial.opticalFov,49);
+ assert.equal(el('panel').hidden,true);
+ assert.equal(el('flight-controls').hidden,false);
+ assert.equal(el('orbit-controls').hidden,true);
+ assert.equal(launch.attributes['aria-pressed'],'true');
+ assert.equal(uniformWrites.get('uOrbitView'),0);
+ windowEvents.keydown({...key('Escape'),repeat:true});
+ assert.deepEqual(read().flight,initial,'holding Escape must not also leave the restored flight');
+ pleiade.state.paused=false;
+ let now=bridgeClock+9000;
+ nextFrame(now);nextFrame(now+=100);
+ assert.deepEqual(read().flight,initial,'keys and touch controls do not stay held after the transfer');
+ windowEvents.keydown(key('KeyE'));nextFrame(now+=100);windowEvents.keyup(key('KeyE'));
+ const moved=read().flight;
+ assert(moved.eye[1]>initial.eye[1]);
+ orbitButton.onclick();launch.onclick();pleiade.render();
+ assert.deepEqual(read().flight,moved,'the flight control also returns to the saved pose');
+ clearFlight();pleiade.render();
+ assert.equal(read().flight,null);
+ assert.deepEqual(axes(),inspection);
+ assert.equal(worldWrites,writesBefore);
+ assert.equal(savedWorldJson,savedBefore);
+
+ launch.onclick();orbitButton.onclick();
+ pleiade.importWorldText(JSON.stringify({...world,flightAnchor:{sector:['3','2','1'],local:[0,0,0]}}));
+ assert.equal(orbitButton.textContent,'Volver a la parcela');
+ clearFlight();assert.equal(read().flight,null);
+ launch.onclick();orbitButton.onclick();
+ pleiade.useScene('materials');
+ assert.equal(read().orbit,null);
+ assert.equal(read().flight,null);
+ console.log('PASS: orbital handoff resumes the exact sectorized local flight, optics and controls, and discards it on world or scene changes. Mock only.');
 }
