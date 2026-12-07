@@ -52,4 +52,9 @@
 #hall-controls .actions { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
 #hall-controls .toggle { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
 
-#orbit-look[aria-pressed="true"] { background: var(--accent); color: #13231c; }
+.zoom #orbit-move { font-size: 10px; }
+#orbit-look[aria-pressed="true"], #orbit-move[aria-pressed="true"] { background: var(--accent); color: #13231c; }
+
+@media (max-height: 340px) {
+  .zoom { display: grid; grid-template-columns: repeat(2, 48px); }
+}

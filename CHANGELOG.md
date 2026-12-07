@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.064 — desplazamiento con mirada orbital
+
+- Pulsa **Mover** durante la mirada libre o el seguimiento de un astro para cambiar de posición alrededor del planeta con el arrastre o las flechas. La orientación elegida y el seguimiento se conservan. El planeta puede entrar o salir de la línea de visión al moverte.
+- Pulsa **Mover** otra vez para regresar al giro de la vista. La altitud y el zoom siguen siendo controles independientes.
+
+---
+
 # Versión de prueba 0.000.00.063 — seguimiento orbital de astros
 
 - Marca **Seguir al enfocar** antes de elegir la estrella o el satélite. La orientación se ajusta al reloj del mundo, con el zoom y la posición orbital intactos. El planeta puede ocultar el astro.

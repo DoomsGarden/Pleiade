@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.063';
+const VERSION='0.000.00.064';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -488,6 +488,9 @@ function syncOrbitUI(){
  const lookButton=$('orbit-look');
  lookButton.hidden=!orbit;
  lookButton.setAttribute('aria-pressed',String(Boolean(orbit?.look)));
+ const moveButton=$('orbit-move');
+ moveButton.hidden=!orbit?.look;
+ moveButton.setAttribute('aria-pressed',String(Boolean(orbit?.moving)));
  $('orbit-altitude-control').hidden=!orbit;
  $('orbit-altitude').disabled=!orbit;
  const follow=$('orbit-follow');
@@ -496,7 +499,7 @@ function syncOrbitUI(){
  else follow.checked=false;
 }
 function centerOrbit(){
- orbit.longitude=0;orbit.meridian=0;orbit.look=null;orbit.tracking=null;
+ orbit.longitude=0;orbit.meridian=0;orbit.look=null;orbit.tracking=null;orbit.moving=false;
  $('orbit-follow').checked=false;
  syncOrbitUI();
 }
@@ -520,14 +523,22 @@ function wrapOrbitAngle(angle){
  return Math.abs(angle)<=Math.PI?angle:((angle+Math.PI)%turn+turn)%turn-Math.PI;
 }
 function moveOrbit(longitudeDelta,meridianDelta){
- if(orbit.look){
-  if(longitudeDelta||meridianDelta)stopOrbitTracking();
+ if(!longitudeDelta&&!meridianDelta)return;
+ if(orbit.look&&!orbit.moving){
+  stopOrbitTracking();
   orbit.look.yaw=wrapOrbitAngle(orbit.look.yaw+longitudeDelta);
   orbit.look.pitch=Math.max(-polePitch,Math.min(polePitch,orbit.look.pitch+meridianDelta));
   return;
  }
+ let view=null;
+ if(orbit.look&&!orbit.tracking){
+  const {back,right}=orbitalPose();
+  view=orbitalLookAxes(orbit.look,back,right,math.cross(back,right));
+ }
  orbit.longitude=wrapOrbitAngle(orbit.longitude+longitudeDelta);
  orbit.meridian=wrapOrbitAngle(orbit.meridian+meridianDelta);
+ // Express the same world-space view in the orbital frame of the new position.
+ if(view)orbit.look=orbitLookAt(math.scale(view.back,-1),view.right);
 }
 function orbitalPose(){
  const {longitude,meridian,altitude}=orbit;
@@ -955,7 +966,7 @@ function orbitReport(){
  const look=tracking?orbitLookAt(math.scale(tracking.back,-1),tracking.right):orbit.look;
  const beyondPole=Math.abs(meridian)>polePitch;
  const latitude=beyondPole?Math.sign(meridian)*Math.PI-meridian:meridian;
- return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look},...(tracking&&{followTarget:tracking.target})};
+ return {eye:orbitalPose().eye,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look},...(tracking&&{followTarget:tracking.target}),...(orbit.moving&&{moving:true})};
 }
 function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:orbit?0:submittedTriangles,needleBundles:orbit?0:needleBundles,foliageBundles:orbit?0:foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),orbit:orbitReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
@@ -1115,6 +1126,14 @@ function setupUI(){
   clearPointerState();
   stopOrbitTracking();
   orbit.look=orbit.look?null:{yaw:0,pitch:0};
+  orbit.moving=false;
+  syncOrbitUI();
+  canvas.focus?.({preventScroll:true});
+ };
+ $('orbit-move').onclick=()=>{
+  if(!orbit?.look)return;
+  clearPointerState();
+  orbit.moving=!orbit.moving;
   syncOrbitUI();
   canvas.focus?.({preventScroll:true});
  };

@@ -1788,3 +1788,78 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.equal(worldWrites,writesBefore);
  console.log('PASS: optional orbital tracking follows the rendered astros across time and the camera pole, preserving zoom, manual handoff and saved world. Mock only.');
 }
+
+{
+ const world={...generateWorld(708),latitude:0,elapsedDays:.5,planetRadiusMeters:100000000};
+ const read=()=>pleiade.report().orbit;
+ const fov=()=>pleiade.report().celestial.opticalFov;
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const distance=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+ const sameView=expected=>assert(axes().every((axis,i)=>distance(axis,expected[i])<1e-7));
+ const move=el('orbit-move'),look=el('orbit-look'),follow=el('orbit-follow');
+ const touches=(id,x,y)=>({pointerType:'touch',pointerId:id,clientX:x,clientY:y});
+ pleiade.applyWorld(world);
+ const worldBefore=savedWorldJson,writesBefore=worldWrites;
+ assert.equal(move.hidden,true);
+ el('orbit-view').onclick();
+ assert.equal(move.hidden,true);
+ move.onclick();
+ assert.equal(read().moving,undefined);
+ look.onclick();
+ assert.equal(move.hidden,false);
+ for(let i=0;i<5;i++)arrow('ArrowUp');
+ arrow('ArrowRight');pleiade.render();
+ const freeView=axes(),freeStart=read(),freeFov=fov();
+ move.onclick();pleiade.render();
+ assert.equal(move.attributes['aria-pressed'],'true');
+ assert.deepEqual(read().eye,freeStart.eye);
+ sameView(freeView);
+ for(let i=0;i<33;i++){
+  arrow('ArrowUp');pleiade.render();
+  sameView(freeView);
+ }
+ assert(distance(read().eye,freeStart.eye)>world.planetRadiusMeters);
+ assert.equal(read().altitude,freeStart.altitude);
+ assert.equal(fov(),freeFov);
+ move.onclick();
+ const beforeTurn=read();
+ arrow('ArrowLeft');pleiade.render();
+ assert.deepEqual(read().eye,beforeTurn.eye);
+ assert(distance(axes()[2],freeView[2])>.05);
+ el('reset').onclick();
+ assert.equal(move.hidden,true);
+ assert.equal(move.attributes['aria-pressed'],'false');
+ follow.checked=true;follow.onchange();el('orbit-star').onclick();pleiade.render();
+ const trackingStart=read(),trackingView=axes();
+ move.onclick();
+ canvas.onpointerdown(touches(721,100,100));
+ canvas.onpointermove(touches(721,100+Math.PI/.006,100));
+ canvas.onpointerup({pointerId:721});pleiade.render();
+ const opposite=read();
+ assert(distance(opposite.eye,trackingStart.eye)>2*world.planetRadiusMeters);
+ assert.equal(opposite.followTarget,'sun');
+ assert.equal(opposite.altitude,trackingStart.altitude);
+ sameView(trackingView);
+ assert(distance(axes()[2],uniformWrites.get('uSunDirection'))<1e-7);
+ canvas.onpointerdown(touches(722,100,100));canvas.onpointerdown(touches(723,200,100));
+ canvas.onpointermove(touches(722,75,100));canvas.onpointermove(touches(723,225,100));
+ canvas.onpointerup({pointerId:722});canvas.onpointerup({pointerId:723});pleiade.render();
+ assert.deepEqual(read().eye,opposite.eye);
+ assert.equal(read().followTarget,'sun');
+ assert(fov()<freeFov);
+ sameView(trackingView);
+ move.onclick();
+ assert.equal(read().followTarget,'sun');
+ arrow('ArrowLeft');pleiade.render();
+ assert.deepEqual(read().eye,opposite.eye);
+ assert.equal(read().followTarget,undefined);
+ assert.equal(follow.checked,false);
+ look.onclick();
+ assert.equal(move.hidden,true);
+ assert.equal(move.attributes['aria-pressed'],'false');
+ windowEvents.keydown(key('Escape'));
+ assert.equal(read(),null);
+ assert.equal(savedWorldJson,worldBefore);
+ assert.equal(worldWrites,writesBefore);
+ console.log('PASS: orbital movement preserves free or tracked orientation and lens across poles, supports touch, and restores manual look. Mock only.');
+}
