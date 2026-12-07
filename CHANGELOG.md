@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.066 — entrada continua en órbita
+
+- Desde el techo de vuelo de 120 km, abre **Vista orbital** para conservar la posición, la dirección, el giro de la imagen y la lente cuando cambia la representación del planeta. **Mirar** queda activo.
+- Desde la parcela o un vuelo a menor altura, la órbita sigue empezando centrada sobre la parcela. **Volver al vuelo** recupera la pose sectorizada guardada antes de entrar.
+
+---
+
 # Versión de prueba 0.000.00.065 — vuelta al vuelo desde órbita
 
 - Al abrir **Vista orbital** durante el vuelo, la cámara anterior queda suspendida. **Volver al vuelo** y **Esc** recuperan su posición, orientación y lente. Puedes seguir volando desde ese punto.

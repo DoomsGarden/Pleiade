@@ -1931,3 +1931,49 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.equal(read().flight,null);
  console.log('PASS: orbital handoff resumes the exact sectorized local flight, optics and controls, and discards it on world or scene changes. Mock only.');
 }
+
+{
+ const read=()=>pleiade.report();
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const distance=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+ const orbitButton=el('orbit-view');
+ for(const [radius,pitch] of [[100000,.17],[100000000,Math.PI/2]]){
+  const world={...generateWorld(710),planetRadiusMeters:radius,flightAnchor:farFlightAnchor};
+  pleiade.useScene('shore');pleiade.applyWorld(world);
+  pleiade.setAtmosphere({altitude:120000,clouds:.3,fov:48});
+  Object.assign(pleiade.camera,{target:[12,1,-9],yaw:1.3,pitch});
+  const savedBefore=savedWorldJson,writesBefore=worldWrites;
+  el('fly').onclick();pleiade.render();
+  const departure=read().flight,flightAxes=axes();
+  assert.deepEqual(departure.eye,[12,120000,-9]);
+  assert.notEqual(departure.sector[0],farFlightAnchor.sector[0]);
+  orbitButton.onclick();pleiade.render();
+  const orbit=read().orbit;
+  assert(orbit.look);
+  assert.equal(read().flight,null);
+  assert.equal(orbitButton.textContent,'Volver al vuelo');
+  assert.equal(el('orbit-look').attributes['aria-pressed'],'true');
+  assert.equal(el('orbit-move').hidden,false);
+  assert.equal(uniformWrites.get('uOrbitView'),1);
+  assert(distance(orbit.eye,departure.eye)<1e-6);
+  assert(distance(uniformWrites.get('uSkyObserver'),departure.eye)<1e-6);
+  assert(axes().every((axis,i)=>distance(axis,flightAxes[i])<1e-7));
+  assert(orbit.altitude>=120000&&orbit.altitude<120001);
+  assert.equal(read().celestial.opticalFov,48);
+  el('minus').onclick();
+  windowEvents.keydown(key('Escape'));pleiade.render();
+  assert.deepEqual(read().flight,departure);
+  assert.equal(read().celestial.opticalFov,48);
+  assert.deepEqual(axes(),flightAxes);
+  el('flight-return').onclick();
+  assert.equal(savedWorldJson,savedBefore);
+  assert.equal(worldWrites,writesBefore);
+ }
+ pleiade.setAtmosphere({altitude:119999});
+ el('fly').onclick();orbitButton.onclick();
+ assert.deepEqual(read().orbit,{eye:[0,120000,0],altitude:120000,longitude:0,latitude:0,look:null});
+ orbitButton.onclick();
+ assert.equal(read().flight.eye[1],119999);
+ el('flight-return').onclick();
+ console.log('PASS: 120 km flight enters orbital rendering with the same eye, optics and axes at both radius limits; lower entry remains centred. Mock only.');
+}

@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.065';
+const VERSION='0.000.00.066';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
@@ -501,18 +501,31 @@ function syncOrbitUI(){
  if(orbit)syncOrbitAltitude();
  else follow.checked=false;
 }
+const centeredOrbit={longitude:0,meridian:0,look:null,tracking:null,moving:false};
 function centerOrbit(){
- orbit.longitude=0;orbit.meridian=0;orbit.look=null;orbit.tracking=null;orbit.moving=false;
+ Object.assign(orbit,centeredOrbit);
  $('orbit-follow').checked=false;
  syncOrbitUI();
 }
 function beginOrbit(){
  if(!state.ready||orbit||!canOrbit())return;
  const previousFlight=flight;
+ const eye=flight?.position.relativeTo(flightAnchor);
+ // Sector offsets can round the measured ceiling by a fraction of a millimetre.
+ const arrival=eye&&eye[1]>=planetaryCeiling-.001?atmosphericFrame(eye,flight.yaw,flight.pitch):null;
  endFlight(true);
  clearPointerState();
- orbit={previousFov:opticalFov,previousFlight,altitude:planetaryCeiling};
- centerOrbit();
+ orbit={...centeredOrbit,previousFov:opticalFov,previousFlight,altitude:planetaryCeiling};
+ if(arrival){
+  const [x,y,z]=arrival.eye;
+  const radius=world.planetRadiusMeters,radialY=radius+y;
+  const equatorial=Math.hypot(x,radialY);
+  orbit.longitude=Math.atan2(x,radialY);
+  orbit.meridian=Math.atan2(z,equatorial);
+  orbit.altitude=Math.max(planetaryCeiling,Math.hypot(equatorial,z)-radius);
+  orbit.look=orbitLookAt(arrival.forward,arrival.right);
+ }
+ syncOrbitUI();
 }
 function endOrbit(resumeFlight=false){
  if(!orbit)return;

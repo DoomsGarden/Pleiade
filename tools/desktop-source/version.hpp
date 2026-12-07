@@ -1,4 +1,4 @@
 #pragma once
 namespace pl {
-inline constexpr const char *version = "0.000.00.065";
+inline constexpr const char *version = "0.000.00.066";
 }
