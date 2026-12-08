@@ -58,3 +58,20 @@
 @media (max-height: 340px) {
   .zoom { display: grid; grid-template-columns: repeat(2, 48px); }
 }
+
+#orbit-lift {
+  position: fixed;
+  left: 26px;
+  bottom: 110px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#orbit-lift button { background: var(--panel); padding-inline: 10px; touch-action: none; }
+#orbit-height { padding: 7px 8px; border-radius: 6px; background: var(--panel); font-size: 12px; }
+@media (max-width: 650px) {
+  #orbit-lift { left: 14px; bottom: 130px; }
+}
+@media (max-height: 500px) {
+  #orbit-lift { bottom: 95px; }
+}

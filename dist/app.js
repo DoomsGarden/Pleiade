@@ -8,9 +8,10 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.066';
+const VERSION='0.000.00.067';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
+const orbitAltitudeTravelSeconds=8;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -37,7 +38,7 @@ let surfaceLightColor,surfaceAmbient;
 let flight=null,orbit=null,gesture=null,flightAnchor=readFlightAnchor();
 try{const saved=localStorage.getItem('pleiade-world-v1');if(saved)restoreWorldSettings(JSON.parse(saved));}catch{}
 let cloudTexture,cloudFbo,cloudWidth=0,cloudKey='',cloudOrigin=[],cloudBuiltAt=0,cloudBuilds=0,cloudReuse=true;
-const flightKeys=new Set(), flightButtons=new Map(), pointers=new Map();
+const motionKeys=new Set(), motionButtons=new Map(), pointers=new Map();
 const flightCommands=['forward','back','left','right','rise','sink'];
 let camera={target:[-1,0,-2],yaw:.8,pitch:.32,distance:15};
 let activeBiome, drawAnchor, layoutRevision=0, drawnRevision=-1, drawnSignature=0, submittedTriangles=0, needleBundles=0, foliageBundles=0;
@@ -453,8 +454,8 @@ function focusRiverBridge(){
  if(pose.distance>48)pose.maxDistance=pose.distance;
  camera=pose;
 }
-function clearFlightInputs(){flightKeys.clear();flightButtons.clear();}
-function clearPointerState(){pointers.clear();gesture=null;clearFlightInputs();}
+function clearMotionInputs(){motionKeys.clear();motionButtons.clear();}
+function clearPointerState(){pointers.clear();gesture=null;clearMotionInputs();}
 function syncFlightControls(){
  $('flight-controls').hidden=!flight;$('orbit-controls').hidden=Boolean(flight);
  $('fly').setAttribute('aria-pressed',String(Boolean(flight)));
@@ -479,8 +480,21 @@ function syncOrbitAltitude(){
  const step=Math.round(fraction*orbitAltitudeSteps);
  if(Number(input.value)!==step)input.value=String(step);
  const label=orbitDistanceFormat.format(orbit.altitude/1000)+' km';
- $('orbit-altitude-label').textContent=label;
- input.setAttribute('aria-valuetext',label);
+ const panelLabel=$('orbit-altitude-label'),height=$('orbit-height');
+ if(panelLabel.textContent!==label){
+  panelLabel.textContent=label;
+  input.setAttribute('aria-valuetext',label);
+ }
+ if(height.textContent!==label)height.textContent=label;
+}
+function shiftOrbitAltitude(seconds){
+ if(!seconds)return;
+ const max=maxOrbitAltitude();
+ const scale=(max/planetaryCeiling)**(seconds/orbitAltitudeTravelSeconds);
+ const next=Math.min(max,Math.max(planetaryCeiling,orbit.altitude*scale));
+ if(next===orbit.altitude)return;
+ orbit.altitude=next;
+ syncOrbitAltitude();
 }
 function syncOrbitUI(){
  const button=$('orbit-view');
@@ -495,6 +509,7 @@ function syncOrbitUI(){
  moveButton.hidden=!orbit?.look;
  moveButton.setAttribute('aria-pressed',String(Boolean(orbit?.moving)));
  $('orbit-altitude-control').hidden=!orbit;
+ $('orbit-lift').hidden=!orbit;
  $('orbit-altitude').disabled=!orbit;
  const follow=$('orbit-follow');
  follow.disabled=!orbit;
@@ -685,11 +700,12 @@ function shoreDescentFloor(from,to){
 function shoreAscentCeiling(from,to,surfaceAdjustedY){
  return state.scene==='shore'&&shoreBridge?bridgeAscentCeiling(shoreBridge,from,to,flightClearance,surfaceAdjustedY):Infinity;
 }
-function advanceFlight(dt){
- if(!flight)return;
- const touch=[...flightButtons.values()];
- const held=command=>flightKeys.has(command)||touch.includes(command);
+function advanceMovement(dt){
+ if(!flight&&(!orbit||!motionKeys.size&&!motionButtons.size))return;
+ const touch=[...motionButtons.values()];
+ const held=command=>motionKeys.has(command)||touch.includes(command);
  const axis=(positive,negative)=>Number(held(positive))-Number(held(negative));
+ if(orbit){shiftOrbitAltitude(dt*axis('rise','sink'));return;}
  const eye=flight.position.relativeTo(flightAnchor);
  const next=fly(eye,flight.yaw,[axis('forward','back'),axis('right','left'),axis('rise','sink')],dt,flightEdge(),surfaceAt,shoreDescentFloor,shoreAscentCeiling,flightCeiling());
  const movement=math.sub(next,eye);
@@ -960,7 +976,7 @@ function tick(now){
   world.elapsedDays+=dt/world.daySeconds;shadowDirty=true;syncSkyUI();
   if(now-lastSaved>5000){saveWorld();lastSaved=now;}
  }
- try{advanceFlight(dt);render();}catch(e){fail(e);return;}
+ try{advanceMovement(dt);render();}catch(e){fail(e);return;}
  statFrames++;
  if(now-statTime>=1000){state.fps=statFrames*1000/(now-statTime);$('fps').textContent=state.fps.toFixed(0)+' FPS';statFrames=0;statTime=now;}
 }
@@ -1111,7 +1127,7 @@ function setupUI(){
  else{worldPicker.onchange=async()=>{const file=worldPicker.files[0];if(!file)return;try{if(file.size>1000000)throw Error('Archivo demasiado grande.');importWorldText(await file.text());}catch(e){toast(e.message);}finally{worldPicker.value='';}};}
  window.addEventListener('pagehide',saveWorld);
 
- const panel=open=>{if(open)clearFlightInputs();$('panel').hidden=!open;$('settings').setAttribute('aria-expanded',open);};$('settings').onclick=()=>panel($('panel').hidden);$('close-panel').onclick=()=>panel(false);
+ const panel=open=>{if(open)clearMotionInputs();$('panel').hidden=!open;$('settings').setAttribute('aria-expanded',open);};$('settings').onclick=()=>panel($('panel').hidden);$('close-panel').onclick=()=>panel(false);
  $('bridge-view').onclick=focusRiverBridge;
  $('bridge-style').onchange=()=>{
   const style=$('bridge-style').value;
@@ -1201,20 +1217,28 @@ function setupUI(){
    else if(flight)endFlight(true);
    return;
   }
-  if(!flight)return;
+  if(!flight&&!orbit)return;
   if(!$('panel').hidden||event.target?.matches?.('input,select,textarea,[contenteditable]'))return;
   const command=movement[event.code];
-  if(command){event.preventDefault();flightKeys.add(command);}
+  if(!command)return;
+  if(orbit&&(command!=='rise'&&command!=='sink'||event.repeat&&!motionKeys.has(command)))return;
+  event.preventDefault();motionKeys.add(command);
  });
- window.addEventListener('keyup',event=>flightKeys.delete(movement[event.code]));
- for(const command of flightCommands){
-  const button=$('fly-'+command);
+ window.addEventListener('keyup',event=>motionKeys.delete(movement[event.code]));
+ const bindMotionButton=(button,command,active)=>{
   button.onpointerdown=event=>{
-   if(!flight||event.button!==0)return;
-   button.setPointerCapture(event.pointerId);flightButtons.set(event.pointerId,command);
+   if(!active()||event.button!==0)return;
+   button.setPointerCapture(event.pointerId);motionButtons.set(event.pointerId,command);
   };
-  const release=event=>flightButtons.delete(event.pointerId);
+  const release=event=>motionButtons.delete(event.pointerId);
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
+ };
+ for(const command of flightCommands)bindMotionButton($('fly-'+command),command,()=>flight);
+ for(const [command,seconds] of [['rise',.125],['sink',-.125]]){
+  const button=$('orbit-'+command);
+  const active=()=>orbit&&$('panel').hidden;
+  bindMotionButton(button,command,active);
+  button.onclick=event=>{if(active()&&event.detail===0)shiftOrbitAltitude(seconds);};
  }
  const snapshot=()=>{let p=[...pointers.values()];return p.length>1?{x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2,d:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),n:p.length}:p.length?{...p[0],n:1}:null;};
  canvas.onpointerdown=e=>{if(!state.ready)return;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});gesture=snapshot();};

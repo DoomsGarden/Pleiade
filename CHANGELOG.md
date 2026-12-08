@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.067 — ascenso y descenso orbital
+
+- Mantén **E/Q** en teclado o **Subir/Bajar** en el visor para ajustar la altitud orbital sin cubrir el encuadre con Ajustes. La distancia cambia de forma continua en la escala del control de altitud.
+- El rumbo, la lente y el seguimiento se conservan durante el ascenso y el descenso. La altitud se muestra junto a los botones.
+
+---
+
 # Versión de prueba 0.000.00.066 — entrada continua en órbita
 
 - Desde el techo de vuelo de 120 km, abre **Vista orbital** para conservar la posición, la dirección, el giro de la imagen y la lente cuando cambia la representación del planeta. **Mirar** queda activo.
