@@ -1,3 +1,11 @@
+# Versión de prueba 0.000.00.068 — vista orbital lejana
+
+- La altitud orbital alcanza treinta radios sobre la superficie. Con el radio máximo, el límite pasa a 3 millones de kilómetros.
+- El deslizador, **E/Q** y **Subir/Bajar** recorren el nuevo rango conservando la orientación, el zoom y el seguimiento. La órbita sigue empezando a 120 km sobre la superficie.
+- En pantallas estrechas y bajas, la lectura de altitud y **Subir/Bajar** comparten una fila compacta para dejar libre el botón **Mirar**.
+
+---
+
 # Versión de prueba 0.000.00.067 — ascenso y descenso orbital
 
 - Mantén **E/Q** en teclado o **Subir/Bajar** en el visor para ajustar la altitud orbital sin cubrir el encuadre con Ajustes. La distancia cambia de forma continua en la escala del control de altitud.

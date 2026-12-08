@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.067';
+const VERSION='0.000.00.068';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -471,7 +471,7 @@ function endFlight(restoreView=false){
  syncFlightControls();
 }
 function canOrbit(){return world.planetRadiusMeters!==undefined&&!inHall();}
-function maxOrbitAltitude(){return Math.floor(3*world.planetRadiusMeters);}
+function maxOrbitAltitude(){return Math.floor(30*world.planetRadiusMeters);}
 function syncOrbitAltitude(){
  const max=maxOrbitAltitude();
  if(orbit.altitude>max)orbit.altitude=max;

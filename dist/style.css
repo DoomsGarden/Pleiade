@@ -75,3 +75,8 @@
 @media (max-height: 500px) {
   #orbit-lift { bottom: 95px; }
 }
+@media (max-width: 375px) and (max-height: 340px) {
+  #orbit-lift { gap: 3px; }
+  #orbit-lift button { min-width: 44px; padding-inline: 4px; }
+  #orbit-height { align-self: flex-end; white-space: nowrap; pointer-events: none; }
+}
