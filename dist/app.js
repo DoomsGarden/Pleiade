@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.068';
+const VERSION='0.000.00.069';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -498,6 +498,7 @@ function shiftOrbitAltitude(seconds){
 }
 function syncOrbitUI(){
  const button=$('orbit-view');
+ $('scene-label').classList.toggle('orbiting',Boolean(orbit));
  button.disabled=!canOrbit();
  button.setAttribute('aria-pressed',String(Boolean(orbit)));
  button.textContent=!orbit?'Vista orbital':orbit.previousFlight?'Volver al vuelo':'Volver a la parcela';

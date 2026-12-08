@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.069 — controles de escena en órbita
+
+- En ventanas de hasta 500 px de alto, los selectores de escena quedan por encima de **Subir/Bajar** al entrar en órbita. La lista puede desplazarse para acceder a todos los controles del cruce.
+
+---
+
 # Versión de prueba 0.000.00.068 — vista orbital lejana
 
 - La altitud orbital alcanza treinta radios sobre la superficie. Con el radio máximo, el límite pasa a 3 millones de kilómetros.
