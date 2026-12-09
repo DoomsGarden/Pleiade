@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.072 — posición orbital en la cuadrícula
+
+- **Guardar informe** incluye la posición sectorizada del observador orbital junto a sus metros relativos a la parcela. Cuando el ojo sale del rango de sectores, el informe conserva la posición relativa.
+
+---
+
 # Versión de prueba 0.000.00.071 — movimiento orbital continuo en los polos
 
 - Con **Mirar → Mover**, las flechas y el arrastre recorren arcos sobre la esfera. El desplazamiento lateral mantiene su paso en los polos y el visor conserva la lente, la dirección elegida y el seguimiento.

@@ -80,6 +80,8 @@ Las tres coordenadas de sector se escriben como cadenas decimales que representa
 
 La cámara mantiene margen sobre el terreno y el agua. Puedes despegar desde las escenas locales y sobrepasar las dos capas de nubes. El recorrido conserva los límites horizontales de las escenas de prueba.
 
+En vista orbital, **Ajustes → Guardar informe** guarda el ojo relativo a la parcela en `orbit.eye` y su posición en la cuadrícula en `orbit.position.sector` y `orbit.position.local`. Si el ojo rebasa el rango de sectores, `orbit.position` vale `null` y `orbit.eye` conserva la posición local.
+
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.
 
 Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de visión** en **8°**. Arrastra hacia arriba o usa la flecha abajo con el lienzo enfocado para mirar verticalmente al suelo. Puedes girar ese encuadre y desplazarlo con dos dedos. **Volar por la escena** toma el mismo rumbo e inclinación.

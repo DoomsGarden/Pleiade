@@ -1388,7 +1388,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  button.onclick();
  assert.equal(el('panel').hidden,true);
  assert.equal(button.textContent,'Volver a la parcela');
- assert.deepEqual(currentOrbit(),{eye:[0,120000,0],altitude:120000,longitude:0,latitude:0,look:null});
+ assert.deepEqual(currentOrbit(),{eye:[0,120000,0],position:{sector:farFlightAnchor.sector,local:[farFlightAnchor.local[0],120000,0]},altitude:120000,longitude:0,latitude:0,look:null});
  assert.deepEqual(pleiade.world.flightAnchor,farFlightAnchor);
  const passesBefore=drawCalls,cloudsBefore=pleiade.report().cloudCache.updates,shadowsBefore=shadowPasses;
  pleiade.render();
@@ -1532,7 +1532,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.deepEqual([currentOrbit().longitude,currentOrbit().latitude],direction);
  assert.equal(currentFov(),fov);
  el('reset').onclick();
- assert.deepEqual(currentOrbit(),{eye:[0,3000000000,0],altitude:3000000000,longitude:0,latitude:0,look:null});
+ assert.deepEqual(currentOrbit(),{eye:[0,3000000000,0],position:{sector:[farFlightAnchor.sector[0],'-2',farFlightAnchor.sector[2]],local:[farFlightAnchor.local[0],3000000000-2**32,0]},altitude:3000000000,longitude:0,latitude:0,look:null});
  assert.equal(currentFov(),fov);
 
  const fractionalRadius=100000.875;
@@ -1654,7 +1654,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  assert.deepEqual(orbit().look,afterDrag);
  assert.deepEqual(uniformWrites.get('uSkyObserver'),higher.eye);
  el('reset').onclick();pleiade.render();
- assert.deepEqual(orbit(),{eye:[0,higher.altitude,0],altitude:higher.altitude,longitude:0,latitude:0,look:null});
+ assert.deepEqual(orbit(),{eye:[0,higher.altitude,0],position:{sector:farFlightAnchor.sector,local:[farFlightAnchor.local[0],higher.altitude,0]},altitude:higher.altitude,longitude:0,latitude:0,look:null});
  assert.equal(lookButton.attributes['aria-pressed'],'false');
  assert.equal(fov(),lookFov);
  canvas.onpointerdown(pointer(607,100,100,'touch'));
@@ -1995,6 +1995,8 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
   assert.equal(el('orbit-move').hidden,false);
   assert.equal(uniformWrites.get('uOrbitView'),1);
   assert(distance(orbit.eye,departure.eye)<1e-6);
+  assert.deepEqual(orbit.position.sector,departure.sector);
+  assert(distance(orbit.position.local,departure.local)<1e-6);
   assert(distance(uniformWrites.get('uSkyObserver'),departure.eye)<1e-6);
   assert(axes().every((axis,i)=>distance(axis,flightAxes[i])<1e-7));
   assert(orbit.altitude>=120000&&orbit.altitude<120001);
@@ -2010,11 +2012,60 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  }
  pleiade.setAtmosphere({altitude:119999});
  el('fly').onclick();orbitButton.onclick();
- assert.deepEqual(read().orbit,{eye:[0,120000,0],altitude:120000,longitude:0,latitude:0,look:null});
+ assert.deepEqual(read().orbit,{eye:[0,120000,0],position:{sector:farFlightAnchor.sector,local:[farFlightAnchor.local[0],120000,0]},altitude:120000,longitude:0,latitude:0,look:null});
  orbitButton.onclick();
  assert.equal(read().flight.eye[1],119999);
  el('flight-return').onclick();
  console.log('PASS: 120 km flight enters orbital rendering with the same eye, optics and axes at both radius limits; lower entry remains centred. Mock only.');
+}
+
+{
+ const radius=100000000,halfSector=2**31;
+ const sky={...generateWorld(712),planetRadiusMeters:radius};
+ const orbit=()=>pleiade.report().orbit;
+ const button=el('orbit-view'),slider=el('orbit-altitude');
+ const openAtMaximum=flightAnchor=>{
+  pleiade.applyWorld({...sky,flightAnchor});
+  button.onclick();slider.value='1000';slider.oninput();pleiade.render();
+ };
+ const anchor={sector:['5507000000000','-3','41'],local:[0,halfSector-1000000,0]};
+ openAtMaximum(undefined);
+ assert.deepEqual(orbit().position,{sector:['0','1','0'],local:[0,30*radius-2*halfSector,0]});
+ const observer=uniformWrites.get('uSkyObserver');
+ button.onclick();openAtMaximum(anchor);
+ assert.deepEqual(orbit().eye,[0,30*radius,0]);
+ assert.deepEqual(orbit().position,{sector:[anchor.sector[0],'-2',anchor.sector[2]],local:[0,30*radius-halfSector-1000000,0]});
+ assert.deepEqual(uniformWrites.get('uSkyObserver'),observer);
+ slider.value='0';slider.oninput();
+ assert.deepEqual(orbit().position,{sector:anchor.sector,local:[0,halfSector-880000,0]});
+ button.onclick();
+
+ const upper={sector:['0','9223372036854775807','0'],local:[0,halfSector-1000000,0]};
+ openAtMaximum(upper);
+ assert.equal(orbit().position,null);
+ assert.deepEqual(orbit().eye,[0,30*radius,0]);
+ assert.deepEqual(uniformWrites.get('uSkyObserver'),observer);
+ if(androidMock){
+  el('report').onclick();await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(androidFiles.at(-1).bytes);
+  assert.equal(saved.orbit.position,null);
+  assert.deepEqual(saved.orbit.eye,[0,30*radius,0]);
+ }
+ slider.value='0';slider.oninput();
+ assert.deepEqual(orbit().position,{sector:upper.sector,local:[0,halfSector-880000,0]});
+ button.onclick();
+
+ const lower={sector:['0','-9223372036854775808','0'],local:[0,-halfSector+1000000,0]};
+ openAtMaximum(lower);
+ assert(orbit().position);
+ for(let i=0;i<32;i++)arrow('ArrowUp');
+ pleiade.render();
+ assert.equal(orbit().position,null);
+ assert(orbit().eye[1]<-30*radius);
+ el('reset').onclick();
+ assert(orbit().position);
+ button.onclick();
+ console.log('PASS: orbital reports cross sectors, preserve the local render origin and recover from signed sector overflow. Mock only.');
 }
 
 {
