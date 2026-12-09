@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.071 — movimiento orbital continuo en los polos
+
+- Con **Mirar → Mover**, las flechas y el arrastre recorren arcos sobre la esfera. El desplazamiento lateral mantiene su paso en los polos y el visor conserva la lente, la dirección elegida y el seguimiento.
+
+---
+
 # Versión de prueba 0.000.00.070 — controles de cruce y vuelo en pantallas bajas
 
 - En Río y Cascada, el panel de cruce se puede desplazar por encima de la navegación inferior en superficie y en vuelo.

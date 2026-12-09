@@ -1861,11 +1861,50 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  look.onclick();
  assert.equal(move.hidden,true);
  assert.equal(move.attributes['aria-pressed'],'false');
+ const drag=(dx,dy)=>{
+  canvas.onpointerdown(touches(724,100,100));
+  canvas.onpointermove(touches(724,100+dx,100+dy));
+  canvas.onpointerup({pointerId:724});
+  pleiade.render();
+ };
+ for(const step of [0,1000]){
+  el('reset').onclick();
+  const slider=el('orbit-altitude');slider.value=String(step);slider.oninput();
+  look.onclick();move.onclick();pleiade.render();
+  const view=axes(),altitude=read().altitude,radius=world.planetRadiusMeters;
+  const observerRadius=radius+altitude;
+  const checkChord=(from,angle)=>{
+   assert(Math.abs(distance(read().eye,from)/observerRadius-2*Math.sin(angle/2))<1e-12);
+   const [x,y,z]=read().eye;
+   assert(Math.abs(Math.hypot(x,y+radius,z)/observerRadius-1)<1e-12);
+   assert.equal(read().altitude,altitude);
+   sameView(view);
+  };
+  const equator=read().eye;
+  drag(0,Math.PI/(2*.006));
+  checkChord(equator,Math.PI/2);
+  assert(Math.abs(read().latitude-Math.PI/2)<1e-12);
+  const pole=read().eye;
+  arrow('ArrowLeft');pleiade.render();
+  checkChord(pole,.1);
+  arrow('ArrowRight');pleiade.render();
+  assert(distance(read().eye,pole)/observerRadius<1e-12);
+  drag(40,30);
+  checkChord(pole,.3);
+  drag(-40,-30);
+  assert(distance(read().eye,pole)/observerRadius<1e-12);
+  arrow('ArrowUp');pleiade.render();
+  checkChord(pole,.1);
+  const crossed=read().eye;
+  arrow('ArrowUp');pleiade.render();
+  checkChord(crossed,.1);
+  checkChord(pole,.2);
+ }
  windowEvents.keydown(key('Escape'));
  assert.equal(read(),null);
  assert.equal(savedWorldJson,worldBefore);
  assert.equal(worldWrites,writesBefore);
- console.log('PASS: orbital movement preserves free or tracked orientation and lens across poles, supports touch, and restores manual look. Mock only.');
+ console.log('PASS: orbital travel preserves orientation and lens, and keyboard and touch steps keep their arc at the poles. Mock only.');
 }
 
 {

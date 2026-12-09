@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.070';
+const VERSION='0.000.00.071';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -520,7 +520,7 @@ function syncOrbitUI(){
  if(orbit)syncOrbitAltitude();
  else follow.checked=false;
 }
-const centeredOrbit={longitude:0,meridian:0,look:null,tracking:null,moving:false};
+const centeredOrbit={longitude:0,meridian:0,look:null,tracking:null,moving:false,navigation:null};
 function centerOrbit(){
  Object.assign(orbit,centeredOrbit);
  $('orbit-follow').checked=false;
@@ -568,29 +568,47 @@ function moveOrbit(longitudeDelta,meridianDelta){
   orbit.look.pitch=Math.max(-polePitch,Math.min(polePitch,orbit.look.pitch+meridianDelta));
   return;
  }
- let view=null;
- if(orbit.look&&!orbit.tracking){
-  const {back,right}=orbitalPose();
-  view=orbitalLookAxes(orbit.look,back,right,math.cross(back,right));
+ if(orbit.moving){
+  moveOrbitalObserver(longitudeDelta,meridianDelta);
+  return;
  }
  orbit.longitude=wrapOrbitAngle(orbit.longitude+longitudeDelta);
  orbit.meridian=wrapOrbitAngle(orbit.meridian+meridianDelta);
- // Express the same world-space view in the orbital frame of the new position.
+}
+function moveOrbitalObserver(horizontal,vertical){
+ const {back,right}=orbitalFrameAxes(),up=math.cross(back,right);
+ const view=orbit.tracking?null:orbitalLookAxes(orbit.look,back,right,up);
+ const angle=Math.hypot(horizontal,vertical);
+ const tangent=math.add(math.scale(right,-horizontal/angle),math.scale(up,vertical/angle));
+ const normal=math.unit(math.cross(back,tangent));
+ const nextBack=math.unit(math.add(math.scale(back,Math.cos(angle)),math.scale(tangent,Math.sin(angle))));
+ // Transport the navigation frame along the great circle, including at the poles.
+ const nextRight=math.unit(math.add(math.scale(math.cross(normal,nextBack),math.dot(right,tangent)),
+  math.scale(normal,math.dot(right,normal))));
+ orbit.navigation={back:nextBack,right:nextRight};
+ orbit.longitude=Math.atan2(nextBack[0],nextBack[1]);
+ orbit.meridian=Math.atan2(nextBack[2],Math.hypot(nextBack[0],nextBack[1]));
+ // Re-express the fixed world-space view in the new navigation frame.
  if(view)orbit.look=orbitLookAt(math.scale(view.back,-1),view.right);
 }
-function orbitalPose(){
- const {longitude,meridian,altitude}=orbit;
- const radius=world.planetRadiusMeters,distance=radius+altitude;
+function orbitalFrameAxes(){
+ if(orbit.navigation)return orbit.navigation;
+ const {longitude,meridian}=orbit;
  const s=Math.sin(longitude),c=Math.cos(longitude);
  const parallel=Math.abs(meridian)===polePitch?0:Math.cos(meridian);
  const back=[s*parallel,c*parallel,Math.sin(meridian)];
  // Keep this tangent axis continuous across the poles of the navigation frame.
  const right=[-c,s,0];
+ return {back,right};
+}
+function orbitalPose(){
+ const {back,right}=orbitalFrameAxes(),altitude=orbit.altitude;
+ const radius=world.planetRadiusMeters,distance=radius+altitude;
  const eye=[back[0]*distance,(back[1]-1)*radius+back[1]*altitude,back[2]*distance];
  return {eye,back,right};
 }
 function orbitLookAt(direction,screenRight){
- const {back,right}=orbitalPose();
+ const {back,right}=orbitalFrameAxes();
  const up=math.cross(back,right);
  const side=math.dot(direction,right),radial=math.dot(direction,back);
  const horizontal=Math.hypot(side,radial);
@@ -1179,6 +1197,7 @@ function setupUI(){
   clearPointerState();
   stopOrbitTracking();
   orbit.look=orbit.look?null:{yaw:0,pitch:0};
+  if(!orbit.look)orbit.navigation=null;
   orbit.moving=false;
   syncOrbitUI();
   canvas.focus?.({preventScroll:true});
