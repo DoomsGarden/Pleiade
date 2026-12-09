@@ -27,7 +27,17 @@
  .flight-pad{left:14px}
  .flight-pad,.flight-vertical{bottom:135px}
 }
-@media(max-height:500px){.flight-pad,.flight-vertical{bottom:95px}}
+@media (max-height: 500px) {
+  .flight-info { top: 72px; display: grid; gap: 4px; justify-items: end; }
+  .flight-info output { padding: 4px 8px; line-height: 1; }
+  .flight-info span { display: none; }
+  .flight-pad, .flight-vertical { bottom: 95px; gap: 4px; }
+  .flight-pad { grid-template-columns: repeat(4, 44px); }
+  #fly-forward, #fly-left { grid-column: auto; }
+  #fly-left { order: -1; }
+  .flight-vertical { grid-template-columns: repeat(2, 44px); }
+  .flight-vertical button { padding-inline: 4px; }
+}
 
 @media(min-width:651px) and (max-width:870px){
   footer{flex-wrap:wrap;gap:12px;padding-inline:18px}
@@ -55,7 +65,7 @@
 .zoom #orbit-move { font-size: 10px; }
 #orbit-look[aria-pressed="true"], #orbit-move[aria-pressed="true"] { background: var(--accent); color: #13231c; }
 
-@media (max-height: 340px) {
+@media (max-height: 360px) {
   .zoom { display: grid; grid-template-columns: repeat(2, 48px); }
 }
 
@@ -73,23 +83,24 @@
   #orbit-lift { left: 14px; bottom: 130px; }
 }
 @media (max-height: 500px) {
-  .scene-label.orbiting {
+  .scene-label:is(.orbiting, .with-bridge) {
     top: 72px;
     bottom: 145px; /* Above the altitude buttons, with a 6px gap. */
     max-width: min(350px, calc(100vw - 140px));
   }
-  .scene-label.orbiting h1 { display: none; }
-  .scene-label.orbiting :is(#shore-control, #building-control, #biome-control) {
+  .scene-label.with-bridge.flying { max-width: min(350px, calc(100vw - 170px)); }
+  .scene-label:is(.orbiting, .with-bridge) h1 { display: none; }
+  .scene-label:is(.orbiting, .with-bridge) :is(#shore-control, #building-control, #biome-control) {
     max-height: 100%;
     margin-top: 0;
     padding: 5px;
     overflow: auto;
     overscroll-behavior: contain;
   }
-  .scene-label.orbiting select { min-width: min(142px, 100%); max-width: 100%; }
+  .scene-label:is(.orbiting, .with-bridge) select { min-width: min(142px, 100%); max-width: 100%; }
   #orbit-lift { bottom: 95px; }
 }
-@media (max-width: 375px) and (max-height: 340px) {
+@media (max-width: 375px) and (max-height: 360px) {
   #orbit-lift { gap: 3px; }
   #orbit-lift button { min-width: 44px; padding-inline: 4px; }
   #orbit-height { align-self: flex-end; white-space: nowrap; pointer-events: none; }

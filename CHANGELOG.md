@@ -1,3 +1,10 @@
+# Versión de prueba 0.000.00.070 — controles de cruce y vuelo en pantallas bajas
+
+- En Río y Cascada, el panel de cruce se puede desplazar por encima de la navegación inferior en superficie y en vuelo.
+- Los seis botones de vuelo comparten una fila en ventanas de hasta 500 px de alto. En órbita, el zoom ocupa dos columnas hasta 360 px de alto para dejar libre **Ajustes**.
+
+---
+
 # Versión de prueba 0.000.00.069 — controles de escena en órbita
 
 - En ventanas de hasta 500 px de alto, los selectores de escena quedan por encima de **Subir/Bajar** al entrar en órbita. La lista puede desplazarse para acceder a todos los controles del cruce.

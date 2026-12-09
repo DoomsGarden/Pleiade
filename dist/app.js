@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.069';
+const VERSION='0.000.00.070';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -204,7 +204,9 @@ function addShoreRocks(){
  }
 }
 function syncBridgeControls(){
- $('bridge-controls').hidden=state.scene!=='shore'||state.waterMode==='lake';
+ const showBridgeControls=state.scene==='shore'&&state.waterMode!=='lake';
+ $('bridge-controls').hidden=!showBridgeControls;
+ $('scene-label').classList.toggle('with-bridge',showBridgeControls);
  $('bridge-style').value=bridgeStyle;
  $('bridge-view').hidden=state.scene!=='shore'||!shoreBridge;
 }
@@ -458,6 +460,7 @@ function clearMotionInputs(){motionKeys.clear();motionButtons.clear();}
 function clearPointerState(){pointers.clear();gesture=null;clearMotionInputs();}
 function syncFlightControls(){
  $('flight-controls').hidden=!flight;$('orbit-controls').hidden=Boolean(flight);
+ $('scene-label').classList.toggle('flying',Boolean(flight));
  $('fly').setAttribute('aria-pressed',String(Boolean(flight)));
 }
 function endFlight(restoreView=false){
