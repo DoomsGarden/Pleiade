@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.073 — distancia del satélite en órbita
+
+- **Distancia orbital del satélite** permite fijar de 64 a 256 radios planetarios desde el centro del planeta. En órbita, el satélite cambia de posición y tamaño aparente al mover la cámara. **Enfocar satélite** y **Seguir al enfocar** usan esa misma posición.
+
+---
+
 # Versión de prueba 0.000.00.072 — posición orbital en la cuadrícula
 
 - **Guardar informe** incluye la posición sectorizada del observador orbital junto a sus metros relativos a la parcela. Cuando el ojo sale del rango de sectores, el informe conserva la posición relativa.

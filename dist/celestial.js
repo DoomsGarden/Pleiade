@@ -5,12 +5,24 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 export const TAU=Math.PI*2;
 export const angularRadiusBounds=Object.freeze({min:.05,max:2});
 export const planetRadiusBounds=Object.freeze({min:100000,max:100000000});
+export const satelliteDistanceBounds=Object.freeze({min:64,max:256});
 const defaultRadii={starRadiusDegrees:.006*180/Math.PI,satelliteRadiusDegrees:.007*180/Math.PI};
 const minMoonPeriod=2,maxMoonPeriod=1000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function checkPlanetRadius(radius){
  if(!Number.isFinite(radius)||radius<planetRadiusBounds.min||radius>planetRadiusBounds.max)
   throw new RangeError('El radio planetario debe estar entre 100.000 y 100.000.000 m.');
+}
+function checkSatelliteDistance(distance){
+ if(!Number.isFinite(distance)||distance<satelliteDistanceBounds.min||distance>satelliteDistanceBounds.max)
+  throw new RangeError('La distancia del satélite debe estar entre 64 y 256 radios planetarios.');
+}
+export function setSatelliteDistance(world,distance){
+ if(distance!==undefined)checkSatelliteDistance(distance);
+ if(distance===world.satelliteDistanceRadii)return false;
+ if(distance===undefined)delete world.satelliteDistanceRadii;
+ else world.satelliteDistanceRadii=distance;
+ return true;
 }
 export function setPlanetRadius(world,radius){
  if(radius!==undefined)checkPlanetRadius(radius);
@@ -41,6 +53,7 @@ export function validateWorld(w){
  }
  if(Object.hasOwn(w,'flightAnchor'))readFlightAnchor(w.flightAnchor);
  if(Object.hasOwn(w,'planetRadiusMeters'))checkPlanetRadius(w.planetRadiusMeters);
+ if(Object.hasOwn(w,'satelliteDistanceRadii'))checkSatelliteDistance(w.satelliteDistanceRadii);
  return {...defaultRadii,...structuredClone(w)};
 }
 // Reduce the elapsed days before multiplying by TAU, including old worlds far from day zero.
@@ -64,6 +77,16 @@ export function celestialFrame(w){
  const moonPhase=(1-sun.reduce((s,x,i)=>s+x*moon[i],0))*.5,moonPower=.025*Math.max(0,moon[1])*moonPhase;
  const warm=clamp(strength*4,0,1),sunPower=4.4*Math.sqrt(strength);
  return {sun,moon,phase,latitude:lat,daylight,moonPhase,light:strength>0?sun:moon,lightColor:strength>0?[sunPower,sunPower*(.42+.48*warm),sunPower*(.22+.51*warm)]:[moonPower*.65,moonPower*.8,moonPower],ambient:.025+.975*daylight};
+}
+export function orbitalSatellite(w,moon,eye){
+ const {satelliteDistanceRadii:distance,planetRadiusMeters:planetRadius}=w;
+ if(distance===undefined||planetRadius===undefined)return null;
+ // Work in planetary radii. The viewer's local origin is on the surface.
+ const offset=moon.map((component,axis)=>component*distance-eye[axis]/planetRadius);
+ offset[1]-=1;
+ const range=Math.hypot(...offset);
+ const radiusAtCentre=w.satelliteRadiusDegrees*Math.PI/180;
+ return {direction:offset.map(component=>component/range),radius:Math.asin(distance*Math.sin(radiusAtCentre)/range)};
 }
 export function starAtlas(w,width=512,height=256){
  // Angular catalogue cache: strongest source per cell, never painted blobs.

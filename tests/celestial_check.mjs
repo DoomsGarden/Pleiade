@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
-import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU} from '../dist/celestial.js';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite} from '../dist/celestial.js';
 const a=generateWorld(12345),b=generateWorld(12345),other=generateWorld(99);
 assert.deepEqual(a,b);assert.notDeepEqual(a.stars,other.stars);assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(a))),a);
 for(const seed of [0,1,4294967295])assert.equal(validateWorld(generateWorld(seed)).stars.length,1800);
@@ -10,6 +10,34 @@ fs.mkdirSync('tests/results/sky-04',{recursive:true});const atlas=starAtlas(b);a
 fs.mkdirSync('tests/results/sky-05',{recursive:true});fs.writeFileSync('tests/results/sky-05/stars.rgba',new Uint8Array(atlas.buffer));
 const frames=[];for(const hour of [12,18,0,3]){b.elapsedDays=hour/24;frames.push({hour,...celestialFrame(b)});}fs.writeFileSync('tests/results/sky-04/frames.json',JSON.stringify(frames));
 console.log('PASS deterministic catalogues, distinct seeds, export/import, validation, 241 orbital samples, daily stellar rotation and independent lunar orbit.');
+
+{
+ const direction=[1,0,0];
+ const world={...generateWorld(),planetRadiusMeters:1e8,satelliteRadiusDegrees:.25};
+ assert.equal(orbitalSatellite(world,direction,[0,3e9,0]),null);
+ for(const invalid of [null,'64',63.99,256.01,NaN,Infinity]){
+  assert.throws(()=>setSatelliteDistance(world,invalid),RangeError);
+  assert.throws(()=>validateWorld({...world,satelliteDistanceRadii:invalid}),RangeError);
+ }
+ for(const distance of [64,256]){
+  assert.equal(setSatelliteDistance(world,distance),true);
+  const angle=.25*Math.PI/180;
+  for(const radius of [1e5,1e8]){
+   const w=validateWorld(JSON.parse(JSON.stringify({...world,planetRadiusMeters:radius})));
+   const cross=orbitalSatellite(w,direction,[0,30*radius,0]);
+   assert(Math.abs(Math.atan2(-cross.direction[1],cross.direction[0])-Math.atan2(31,distance))<1e-14);
+   assert(Math.abs(cross.radius-Math.asin(distance*Math.sin(angle)/Math.hypot(distance,31)))<1e-14);
+   const near=orbitalSatellite(w,direction,[31*radius,-radius,0]);
+   const far=orbitalSatellite(w,direction,[-31*radius,-radius,0]);
+   assert.deepEqual(near.direction,direction);
+   assert.deepEqual(far.direction,direction);
+   assert(near.radius>angle&&cross.radius<angle&&far.radius<cross.radius);
+  }
+ }
+ assert.equal(setSatelliteDistance(world,undefined),true);
+ assert(!Object.hasOwn(world,'satelliteDistanceRadii'));
+ console.log('PASS finite orbital satellite, bounded settings, angular radius and parallax independent of the planetary radius.');
+}
 
 {
  const distance=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));

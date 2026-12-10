@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius} from './celestial.js?v=0.000.00.057';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius,satelliteDistanceBounds,setSatelliteDistance,orbitalSatellite} from './celestial.js?v=0.000.00.073';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.072';
+const VERSION='0.000.00.073';
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -752,15 +752,18 @@ function atmosphericFrame(eye,yaw,pitch){
 function orbitalFrame(){
  const {eye,back,right}=orbitalPose();
  const up=math.cross(back,right);
+ const moon=orbitalSatellite(world,skyFrame.moon,eye);
  let axes={back,right,up};
  if(orbit.tracking){
   const {target,roll}=orbit.tracking;
-  axes=celestialLookAxes(skyFrame[target],roll);
+  axes=celestialLookAxes(target==='moon'&&moon?moon.direction:skyFrame[target],roll);
   Object.assign(orbit.tracking,axes);
  }else if(orbit.look){
   axes=orbitalLookAxes(orbit.look,back,right,up);
  }
- return projectedFrame(eye,math.viewFromAxes(eye,axes.right,axes.up,axes.back));
+ const frame=projectedFrame(eye,math.viewFromAxes(eye,axes.right,axes.up,axes.back));
+ frame.moon=moon;
+ return frame;
 }
 function cameraFrame(){
  if(orbit)return orbitalFrame();
@@ -857,6 +860,7 @@ const radiusLabel=(id,degrees)=>{$(id+'-label').textContent=degrees.toFixed(2)+'
 function syncCelestialControls(){
  for(const [id,key] of radiusControls){$(id).value=world[key];radiusLabel(id,world[key]);}
  $('moon-period').value=world.moonPeriod;
+ $('satellite-distance').value=world.satelliteDistanceRadii??'';
  $('planet-radius').value=world.planetRadiusMeters??'';
  if(!canOrbit())endOrbit();
  syncOrbitUI();
@@ -879,8 +883,8 @@ function skyUniforms(p,c,observer=c.eye){
  uf(p,'uSkyPixelAngle',2*Math.tan(opticalFov*Math.PI/360)/canvas.height);
  uf(p,'uWorldSeed',world.seed%65536);uf(p,'uCloudAmount',cloudAmount);
  uf(p,'uCloudTime',state.time);uv(p,'uSkyObserver',observer);
- uv(p,'uSunDirection',skyFrame.sun);uv(p,'uMoonDirection',skyFrame.moon);
- uf(p,'uSunRadius',world.starRadiusDegrees*Math.PI/180);uf(p,'uMoonRadius',world.satelliteRadiusDegrees*Math.PI/180);
+ uv(p,'uSunDirection',skyFrame.sun);uv(p,'uMoonDirection',c.moon?.direction??skyFrame.moon);
+ uf(p,'uSunRadius',world.starRadiusDegrees*Math.PI/180);uf(p,'uMoonRadius',c.moon?.radius??world.satelliteRadiusDegrees*Math.PI/180);
  uf(p,'uPlanetRadiusMeters',world.planetRadiusMeters??0);
  uv(p,'uLightColor',surfaceLightColor);uf(p,'uSkyAmbient',surfaceAmbient);
  uv(p,'uCloudLightColor',skyFrame.lightColor);uf(p,'uCloudAmbient',skyFrame.ambient);
@@ -1107,6 +1111,19 @@ function setupUI(){
   }catch(error){toast(error.message);}
   moonPeriod.value=world.moonPeriod;
  };
+ const satelliteDistance=$('satellite-distance');
+ satelliteDistance.min=satelliteDistanceBounds.min;
+ satelliteDistance.max=satelliteDistanceBounds.max;
+ satelliteDistance.onchange=()=>{
+  try{
+   const distance=satelliteDistance.validity?.badInput?NaN:satelliteDistance.value===''?undefined:Number(satelliteDistance.value);
+   if(setSatelliteDistance(world,distance)){
+    saveWorld();
+    if(state.paused&&orbit)render();
+   }
+  }catch(error){toast(error.message);}
+  satelliteDistance.value=world.satelliteDistanceRadii??'';
+ };
  const planetRadius=$('planet-radius');
  planetRadius.min=planetRadiusBounds.min;
  planetRadius.max=planetRadiusBounds.max;
@@ -1218,7 +1235,8 @@ function setupUI(){
  const focusOrbitTarget=target=>{
   if(!orbit)return;
   clearPointerState();
-  const direction=celestialFrame(world)[target];
+  const frame=celestialFrame(world);
+  const direction=target==='moon'?orbitalSatellite(world,frame.moon,orbitalPose().eye)?.direction??frame.moon:frame.sun;
   const look=orbitLookAt(direction);
   if(followOrbit.checked){
    const {back,right}=orbitalPose();
