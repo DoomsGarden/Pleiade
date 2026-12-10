@@ -11,6 +11,7 @@
 #include "version.hpp"
 #include "world.hpp"
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -306,6 +307,31 @@ struct Platform {
         SDL_Quit();
     }
 };
+enum class CameraMode : std::uint8_t { inspection, player, strategy, cinematic };
+CameraMode cameraMode(bool cinematic, bool strategy, bool walking) {
+    if (cinematic)
+        return CameraMode::cinematic;
+    if (strategy)
+        return CameraMode::strategy;
+    return walking ? CameraMode::player : CameraMode::inspection;
+}
+const char *cameraName(CameraMode mode) {
+    switch (mode) {
+    case CameraMode::cinematic: return "cinematic";
+    case CameraMode::strategy: return "strategy-perspective";
+    case CameraMode::player: return "first-person-player";
+    case CameraMode::inspection: return "fps-inspection";
+    }
+    return "unknown";
+}
+struct FrameSettings {
+    int width = 0, height = 0;
+    float verticalFovDegrees = 0;
+    CameraMode camera = CameraMode::inspection;
+    bool culling = false, regionCulling = false, shadows = false, hud = false, help = false;
+    bool lod = false, terrainLOD = false, natural = false, layers = false, spatialAA = false;
+    bool materials = false, water = false, waterSSR = false;
+};
 struct Sample {
     double frame = 0, cpu = 0, gpu = -1, cull = 0;
     int visible = 0, draws = 0;
@@ -329,6 +355,7 @@ struct Sample {
     int fogVisible = 0, fogExplored = 0, fogRejected = 0;
     double fogUpdate = 0;
     V3 cameraEye{}, cameraTarget{};
+    FrameSettings settings;
 };
 std::string quote(const std::string &s) {
     std::string out = "\"";
@@ -371,7 +398,11 @@ void saveReport(const Options &o, const Renderer &r, const std::vector<Sample> &
         "cpu_scene_upload_ms,cpu_scene_draw_ms,cpu_query_begin_ms,cpu_query_end_ms,cpu_hud_ms,fow_"
         "visible_cells,fow_explored_cells,fow_rejected_objects,fow_update_ms,camera_eye_x,camera_eye_y,"
         "camera_eye_z,camera_target_x,camera_target_y,camera_target_z,terrain_coarse_chunks,canopy_near,"
-        "canopy_mid,canopy_far,canopy_cache_hits,canopy_cache_misses,canopy_cache_bytes\n";
+        "canopy_mid,canopy_far,canopy_cache_hits,canopy_cache_misses,canopy_cache_bytes,"
+        "render_width,render_height,camera_mode,camera_vertical_fov_degrees,render_culling,"
+        "render_region_culling,render_shadows,render_hud,render_help,render_lod,"
+        "render_terrain_lod,render_natural,render_canopy_layers,"
+        "render_spatial_aa,render_materials,render_water,render_water_ssr\n";
     csv << header;
     std::ofstream spikes(std::filesystem::path(o.output) / "spikes.csv");
     if (!spikes)
@@ -398,6 +429,7 @@ void saveReport(const Options &o, const Renderer &r, const std::vector<Sample> &
         line << row++ << ',' << s.frame << ',' << s.cpu << ',';
         if (s.gpu >= 0)
             line << s.gpu;
+        const auto &settings = s.settings;
         line << ',' << s.cull << ',' << s.visible << ',' << s.draws << ',' << s.triangles << ','
              << s.work << ',' << s.pacing << ',' << s.world.chunks << ',' << s.world.pending << ','
              << s.world.generated << ',' << s.world.unloaded << ',' << s.world.generationMs << ','
@@ -416,7 +448,13 @@ void saveReport(const Options &o, const Renderer &r, const std::vector<Sample> &
              << s.cameraEye.x << ',' << s.cameraEye.y << ',' << s.cameraEye.z << ',' << s.cameraTarget.x
              << ',' << s.cameraTarget.y << ',' << s.cameraTarget.z << ',' << s.terrainCoarse << ','
              << s.canopyNear << ',' << s.canopyMid << ',' << s.canopyFar << ',' << s.canopyCacheHits
-             << ',' << s.canopyCacheMisses << ',' << s.canopyCacheBytes << '\n';
+             << ',' << s.canopyCacheMisses << ',' << s.canopyCacheBytes
+             << ',' << settings.width << ',' << settings.height << ',' << cameraName(settings.camera)
+             << ',' << settings.verticalFovDegrees
+             << ',' << settings.culling << ',' << settings.regionCulling << ',' << settings.shadows
+             << ',' << settings.hud << ',' << settings.help << ',' << settings.lod << ',' << settings.terrainLOD
+             << ',' << settings.natural << ',' << settings.layers << ',' << settings.spatialAA
+             << ',' << settings.materials << ',' << settings.water << ',' << settings.waterSSR << '\n';
         csv << line.str();
         if (s.work + s.post > 1000.0 / 60 || s.loopGap > 1000.0 / 60 || lateness > 1000.0 / 60) {
             spikes << line.str();
@@ -457,10 +495,9 @@ void saveReport(const Options &o, const Renderer &r, const std::vector<Sample> &
          << ",\n  \"sdl_video_driver\": " << quote(SDL_GetCurrentVideoDriver())
          << ",\n  \"width\": " << r.width << ",\n  \"height\": " << r.height
          << ",\n  \"camera\": "
-         << quote(o.cinematic ? "cinematic" : o.strategy ? "strategy-perspective"
-                                                         : o.walkDemo ? "first-person-player" : "fps-inspection")
+         << quote(cameraName(all.empty() ? cameraMode(o.cinematic, o.strategy, o.walkDemo) : last.settings.camera))
          << ",\n  \"benchmark\": " << (o.benchmark ? "true" : "false")
-         << ",\n  \"diagnostics_schema\": 7"
+         << ",\n  \"diagnostics_schema\": 8"
          << ",\n  \"terrain_lod_enabled\": " << (o.terrainLOD ? "true" : "false")
          << ",\n  \"fow_enabled\": " << (o.fowDemo ? "true" : "false")
          << ",\n  \"fow_culling\": " << (o.fowCulling ? "true" : "false")
@@ -1021,12 +1058,13 @@ int run(int argc, char **argv) {
                 samples[id].gpu = ms;
             lastGPU = ms;
         }
+        const bool water = o.shore && o.water, spatialAA = o.reference && o.aa;
         auto cpuStart = Clock::now();
         renderer.beginGPU(frame);
         auto queryBeginEnd = o.traceRender ? Clock::now() : Clock::time_point{};
         auto stats = renderer.render(scene, camera, o.culling, o.shadows, exposure, o.lod,
-                                     o.reference && o.aa, o.regionCulling, o.traceRender, o.terrainLOD,
-                                     o.natural, o.layers, o.materials, o.shore && o.water, o.waterSSR, o.waveStrength/100.f);
+                                     spatialAA, o.regionCulling, o.traceRender, o.terrainLOD,
+                                     o.natural, o.layers, o.materials, water, o.waterSSR, o.waveStrength/100.f);
         auto renderEnd = o.traceRender ? Clock::now() : Clock::time_point{};
         if (o.hud) {
             ui.vertices.clear();
@@ -1179,6 +1217,11 @@ int run(int argc, char **argv) {
                            stats.sceneDraws, stats.triangles, milliseconds(start, workEnd) - captureMs,
                            milliseconds(workEnd, end), measuring, worldStats, stats.lodFar,
                            stats.distanceSkipped, stats.shadowDraws, simSteps, simulation.dropped});
+        samples.back().settings = {w, h, camera.verticalFov() * (180.f / pi),
+                                   cameraMode(cinematic.has_value(), camera.strategy, o.walkDemo),
+                                   o.culling, o.culling && o.regionCulling, o.shadows, o.hud, o.hud && help,
+                                   o.lod, o.terrainLOD, o.natural, o.layers, spatialAA,
+                                   o.materials, water, water && o.waterSSR};
         smoothedFrame = smoothedFrame * .93 + frameMs * .07;
         double titleMs = 0;
         bool titleUpdated = o.titleUpdates && frame % 30 == 0;

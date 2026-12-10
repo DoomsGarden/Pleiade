@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.075 — contexto de render por fotograma
+
+- Los informes del motor nativo registran la resolución, la cámara, su campo de visión y los ajustes de dibujo en cada fila. Los picos mantienen los mismos datos para poder asociar una pausa al estado de la escena en ese momento.
+
+---
+
 # Versión de prueba 0.000.00.074 — relieve lunar fijo al satélite
 
 - El satélite a distancia finita presenta rotación síncrona cuando se observa desde órbita. El visor reconstruye el punto visible de la esfera para fijar cráteres y mares a la superficie y conserva la luz de la estrella al cambiar de posición.

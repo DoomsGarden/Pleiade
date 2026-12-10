@@ -146,4 +146,6 @@ La base C++ incluye tres recorridos de prueba. Los controles del patio siguen el
 
 En Windows, un generador como Visual Studio deja el ejecutable en `build/Release/pleiade.exe`. SDL2 debe estar disponible al ejecutar. La versión de prueba se compiló de forma cruzada para Windows x64. Queda pendiente ejecutarla en un equipo Windows. La distribución original de PC y sus texturas de 1024 px quedan pendientes de recuperar.
 
+Al cerrar el motor nativo se guardan `summary.json`, `frames.csv` y `spikes.csv` en `results/` o en el directorio de `--output`. Desde el esquema 8, cada fila de los CSV identifica la resolución real del dibujo, el modo de cámara, el FOV vertical en grados y los ajustes activos en ese fotograma. Las columnas nuevas van al final. Los interruptores se registran como `0` o `1`. Las columnas de sombras y materiales indican sus ajustes, y el contador de llamadas de sombra indica cuándo se redibujó su mapa. El agua desactivada registra también SSR inactivo. El resumen indica el modo de la última cámara renderizada. Para medir el envío por etapa en una sesión de diagnóstico, arranca con `--trace-render`.
+
 Consulta el [historial](CHANGELOG.md) y el [manifiesto de materiales](dist/assets/manifest.json) para ver procedencia, créditos y límites conocidos.
