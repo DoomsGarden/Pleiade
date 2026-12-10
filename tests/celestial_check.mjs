@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
-import {generateWorld,validateWorld,celestialFrame,starAtlas} from '../dist/celestial.js';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite} from '../dist/celestial.js';
 const a=generateWorld(12345),b=generateWorld(12345),other=generateWorld(99);
 assert.deepEqual(a,b);assert.notDeepEqual(a.stars,other.stars);assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(a))),a);
 for(const seed of [0,1,4294967295])assert.equal(validateWorld(generateWorld(seed)).stars.length,1800);
@@ -11,4 +11,113 @@ fs.mkdirSync('tests/results/sky-05',{recursive:true});fs.writeFileSync('tests/re
 const frames=[];for(const hour of [12,18,0,3]){b.elapsedDays=hour/24;frames.push({hour,...celestialFrame(b)});}fs.writeFileSync('tests/results/sky-04/frames.json',JSON.stringify(frames));
 console.log('PASS deterministic catalogues, distinct seeds, export/import, validation, 241 orbital samples, daily stellar rotation and independent lunar orbit.');
 
-const {cloudTransmission}=await import('../dist/celestial.js');let w=generateWorld(12345);assert.equal(cloudTransmission(w,[0,1,0],0),1);let previous=1;for(let c=0;c<=1;c+=.05){const t=cloudTransmission(w,[.2,.9,.1],c);assert(t>=0&&t<=previous+1e-12);previous=t;}console.log('PASS cloud transmission bounded, clear-sky identity and monotonic coverage.');
+{
+ const direction=[1,0,0];
+ const world={...generateWorld(),planetRadiusMeters:1e8,satelliteRadiusDegrees:.25};
+ assert.equal(orbitalSatellite(world,direction,[0,3e9,0]),null);
+ assert(!Object.hasOwn(celestialFrame(world),'moonPole'));
+ for(const invalid of [null,'64',63.99,256.01,NaN,Infinity]){
+  assert.throws(()=>setSatelliteDistance(world,invalid),RangeError);
+  assert.throws(()=>validateWorld({...world,satelliteDistanceRadii:invalid}),RangeError);
+ }
+ for(const distance of [64,256]){
+  assert.equal(setSatelliteDistance(world,distance),true);
+  const angle=.25*Math.PI/180;
+  for(const radius of [1e5,1e8]){
+   const w=validateWorld(JSON.parse(JSON.stringify({...world,planetRadiusMeters:radius})));
+   const cross=orbitalSatellite(w,direction,[0,30*radius,0]);
+   assert(Math.abs(Math.atan2(-cross.direction[1],cross.direction[0])-Math.atan2(31,distance))<1e-14);
+   assert(Math.abs(cross.radius-Math.asin(distance*Math.sin(angle)/Math.hypot(distance,31)))<1e-14);
+   const near=orbitalSatellite(w,direction,[31*radius,-radius,0]);
+   const far=orbitalSatellite(w,direction,[-31*radius,-radius,0]);
+   assert.deepEqual(near.direction,direction);
+   assert.deepEqual(far.direction,direction);
+   assert(near.radius>angle&&cross.radius<angle&&far.radius<cross.radius);
+  }
+ }
+ assert.equal(setSatelliteDistance(world,undefined),true);
+ assert(!Object.hasOwn(world,'satelliteDistanceRadii'));
+ console.log('PASS finite orbital satellite, bounded settings, angular radius and parallax independent of the planetary radius.');
+}
+
+{
+ const world={...generateWorld(),satelliteDistanceRadii:64};
+ for(const latitude of [-1.4,0,1.4])for(const elapsedDays of [0,.25,.5,365_000.375,1e7]){
+  const {moon,moonPole}=celestialFrame({...world,latitude,elapsedDays});
+  assert(Math.abs(Math.hypot(...moonPole)-1)<1e-12);
+  assert(Math.abs(moon.reduce((sum,component,i)=>sum+component*moonPole[i],0))<1e-12);
+ }
+ console.log('PASS: body pole stays orthonormal to the geocentric satellite at different local latitudes and times.');
+}
+
+{
+ const distance=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+ const world=generateWorld();
+ for(const period of [undefined,null,'2',NaN,Infinity,1.999,1000.001])
+  assert.throws(()=>setMoonPeriod(world,period),RangeError);
+ assert.deepEqual(world,generateWorld(),'invalid edits do not change the world');
+ assert.equal(setMoonPeriod(world,world.moonPeriod),false);
+
+ // V1 allows the inclusive upper phase endpoint and fractional orbital periods.
+ for(const elapsedDays of [0,.5,29.875,365_000.375,9_999_999.875,1e7]){
+  for(const moonPhase of [0,.13,Math.PI,TAU]){
+   for(const [oldPeriod,period] of [[2,1000],[1000,2],[29.875,13.21]]){
+    const original={...world,elapsedDays,moonPeriod:oldPeriod,moonPhase};
+    const edited={...original};
+    const before=celestialFrame(original);
+    assert.equal(setMoonPeriod(edited,period),true);
+    assert.equal(edited.elapsedDays,elapsedDays);
+    assert.equal(edited.moonPeriod,period);
+    assert.strictEqual(edited.stars,original.stars);
+    assert(edited.moonPhase>=0&&edited.moonPhase<TAU);
+    const after=celestialFrame(edited);
+    assert.deepEqual(before.sun,after.sun);
+    assert(distance(before.moon,after.moon)<5e-15,'continuous satellite direction at the edit time');
+    assert(distance(before.light,after.light)<5e-15,'continuous light direction at the edit time');
+    assert(Math.abs(before.moonPhase-after.moonPhase)<5e-15);
+    const later=elapsedDays<=9_999_999?elapsedDays+1:elapsedDays-1;
+    const separation=distance(celestialFrame({...original,elapsedDays:later}).moon,
+                              celestialFrame({...edited,elapsedDays:later}).moon);
+    assert(Math.abs(separation-2*Math.sin(Math.abs(1/oldPeriod-1/period)*Math.PI))<5e-15,
+           'the orbital rate changes at subsequent times');
+    const imported=validateWorld(JSON.parse(JSON.stringify(edited)));
+    assert.deepEqual(celestialFrame(imported),after);
+   }
+  }
+ }
+ console.log('PASS: satellite period edits preserve direction and phase at up to 10 million days, change future motion, and round-trip through world v1.');
+}
+
+let w=generateWorld(12345);assert.equal(cloudTransmission(w,[0,1,0],0),1);let previous=1;for(let c=0;c<=1;c+=.05){const t=cloudTransmission(w,[.2,.9,.1],c);assert(t>=0&&t<=previous+1e-12);previous=t;}console.log('PASS cloud transmission bounded, clear-sky identity and monotonic coverage.');
+
+{
+ const radius=100_000;
+ const globe={...w,planetRadiusMeters:radius};
+ const horizontal=[1,0,0];
+ assert.equal(cloudTransmission(w,horizontal,1,[0,880,0]),0,'the legacy horizon test stays flat');
+ assert.equal(cloudTransmission(globe,horizontal,1),1,'a ground tangent cannot reach the clouds within 6 km');
+ assert.equal(cloudTransmission(globe,[0,-1,0],1),0,'the body occludes an inward ray at the surface');
+ assert.equal(cloudTransmission(globe,[0,-1,0],0),1,'zero cloud coverage remains identity');
+ assert(Math.abs(cloudTransmission(globe,[0,1,0],1)-cloudTransmission(w,[0,1,0],1))<1e-12);
+ assert(cloudTransmission(globe,[0,1,0],1,[0,-.2,0])<1,'a rising ray just below the datum still enters the atmosphere');
+
+ const nearLowerCloud=cloudTransmission(globe,horizontal,1,[0,880,0]);
+ assert(nearLowerCloud>0&&nearLowerCloud<.9,'the same horizontal ray can enter the lower curved shell');
+ assert.equal(cloudTransmission({...globe,planetRadiusMeters:100_000_000},horizontal,1,[0,880,0]),1);
+
+ // Aim the same ray so the closest point is tangent to one spherical boundary at 3.3 km.
+ function tangentTo(height, offset){
+  const closest=3300,boundary=radius+height,originRadius=Math.hypot(boundary,closest);
+  return cloudTransmission(globe,[boundary/originRadius,-closest/originRadius,0],
+                           1,[0,originRadius-radius+offset,0]);
+ }
+ for(const [base,top] of [[900,1700],[3200,3650]]){
+  assert.equal(tangentTo(top,0),1,'a tangent touches the outer shell with zero optical thickness');
+  assert.equal(tangentTo(top,25),1);
+  assert(tangentTo(top,-25)<.95,'a ray just inside the outer shell has nonzero optical thickness');
+  const left=tangentTo(base,-.001),exact=tangentTo(base,0),right=tangentTo(base,.001);
+  assert(exact>0&&exact<.99);
+  assert(Math.max(Math.abs(left-exact),Math.abs(right-exact))<.001,'splitting at the inner shell is continuous');
+ }
+ console.log('PASS: curved cloud attenuation at both shell boundaries, tangents, planet occlusion, and 6 km reach.');
+}

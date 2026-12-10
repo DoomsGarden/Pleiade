@@ -8,9 +8,6 @@
 
 namespace pl {
 struct VisibilityMap;
-struct Vertex {
-    V3 p, n;
-};
 struct Mesh {
     GLuint vao = 0, vbo = 0, ebo = 0, instances = 0;
     GLsizei indices = 0;
@@ -49,6 +46,7 @@ class Renderer {
     Renderer(const Renderer &) = delete;
     Renderer &operator=(const Renderer &) = delete;
     void resize(int w, int h);
+    void invalidateShadow() { shadowValid = false; }
     RenderStats render(const Scene &, const Camera &, bool culling, bool shadows, float exposure,
                        bool lod = true, bool aa = false, bool regionCulling = true,
                        bool traceRender = false, bool terrainLOD = false, bool natural = false,
@@ -77,6 +75,7 @@ class Renderer {
     bool visibilityCulling = true;
     GLuint visibilityTexture = 0;
     std::array<GLuint, 6> materialTextures{};
+    std::array<GLuint, 2> surfaceTextures{};
     GLint materialsLoc = 0, wetLoc = 0, wetTimeLoc = 0, waveLoc = 0;
     std::array<GLint, 8> waterLoc{};
     GLuint canopyTexture = 0, impostorProgram = 0;
