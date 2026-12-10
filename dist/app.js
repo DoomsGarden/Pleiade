@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius,satelliteDistanceBounds,setSatelliteDistance,orbitalSatellite} from './celestial.js?v=0.000.00.073';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius,satelliteDistanceBounds,setSatelliteDistance,orbitalSatellite} from './celestial.js?v=0.000.00.074';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -8,7 +8,8 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.073';
+const VERSION='0.000.00.074';
+const noMoonPole=[0,0,0];
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -885,6 +886,8 @@ function skyUniforms(p,c,observer=c.eye){
  uf(p,'uCloudTime',state.time);uv(p,'uSkyObserver',observer);
  uv(p,'uSunDirection',skyFrame.sun);uv(p,'uMoonDirection',c.moon?.direction??skyFrame.moon);
  uf(p,'uSunRadius',world.starRadiusDegrees*Math.PI/180);uf(p,'uMoonRadius',c.moon?.radius??world.satelliteRadiusDegrees*Math.PI/180);
+ uv(p,'uMoonBodyPole',c.moon?skyFrame.moonPole:noMoonPole);
+ if(c.moon)uv(p,'uMoonBodyPrime',math.scale(skyFrame.moon,-1));
  uf(p,'uPlanetRadiusMeters',world.planetRadiusMeters??0);
  uv(p,'uLightColor',surfaceLightColor);uf(p,'uSkyAmbient',surfaceAmbient);
  uv(p,'uCloudLightColor',skyFrame.lightColor);uf(p,'uCloudAmbient',skyFrame.ambient);

@@ -2141,6 +2141,8 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  const distance=el('satellite-distance'),view=el('orbit-view'),slider=el('orbit-altitude');
  const moon=()=>uniformWrites.get('uMoonDirection');
  const moonRadius=()=>uniformWrites.get('uMoonRadius');
+ const bodyPole=()=>uniformWrites.get('uMoonBodyPole');
+ const bodyPrime=()=>uniformWrites.get('uMoonBodyPrime');
  const forward=()=>uniformWrites.get('uCameraForward');
  const difference=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
  const setDistance=value=>{distance.value=value;distance.onchange();};
@@ -2149,11 +2151,15 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  setDistance('64');pleiade.render();
  assert.deepEqual(moon(),localMoon);
  assert.equal(moonRadius(),localRadius);
+ assert.deepEqual(bodyPole(),[0,0,0]);
  assert.equal(JSON.parse(savedWorldJson).satelliteDistanceRadii,64);
  setDistance('63.9');
  assert.equal(distance.value,64);
  assert.equal(JSON.parse(savedWorldJson).satelliteDistanceRadii,64);
  view.onclick();slider.value='1000';slider.oninput();pleiade.render();
+ const pole=bodyPole(),prime=bodyPrime();
+ assert(difference(pole,[0,Math.sin(.15),Math.cos(.15)])<1e-12);
+ assert(difference(prime,localMoon.map(component=>-component))<1e-12);
  assert(Math.abs(Math.atan2(-moon()[1],moon()[0])-Math.atan2(31,64))<1e-12);
  assert(Math.abs(moonRadius()-Math.asin(64*Math.sin(localRadius)/Math.hypot(64,31)))<1e-12);
  el('orbit-moon').onclick();pleiade.render();
@@ -2162,6 +2168,8 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  const before=moon(),lens=pleiade.report().celestial.opticalFov;
  el('orbit-move').onclick();arrow('ArrowLeft');pleiade.render();
  assert(difference(moon(),before)>.01);
+ assert.deepEqual(bodyPole(),pole);
+ assert.deepEqual(bodyPrime(),prime);
  assert(difference(forward(),moon())<1e-7);
  assert.equal(pleiade.report().orbit.followTarget,'moon');
  assert.equal(pleiade.report().celestial.opticalFov,lens);
@@ -2171,6 +2179,7 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  setDistance('');pleiade.render();
  assert.deepEqual(moon(),localMoon);
  assert.equal(moonRadius(),localRadius);
+ assert.deepEqual(bodyPole(),[0,0,0]);
  assert(!Object.hasOwn(JSON.parse(savedWorldJson),'satelliteDistanceRadii'));
  view.onclick();
  console.log('PASS: orbital parallax drives both rendering and satellite focus, persists settings, and leaves the local sky intact. Mock only.');

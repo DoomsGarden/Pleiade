@@ -5,6 +5,8 @@ precision highp sampler2D;
 in vec2 uv;out vec4 frag;
 uniform vec3 uSunDirection;
 uniform vec3 uMoonDirection;
+uniform vec3 uMoonBodyPole;
+uniform vec3 uMoonBodyPrime;
 uniform float uSunRadius;
 uniform float uMoonRadius;
 uniform vec3 uLightColor;
@@ -32,6 +34,15 @@ float moonRelief(vec3 p){
  float radius=.08+.62*skyHash(c+81.0),r=length(p*9.0-centre)/radius;
  crater+= .025*exp(-pow((r-1.0)*8.0,2.0))-.025*(1.0-smoothstep(.0,1.0,r));}
  return crater+.02*skyNoise(p*60.0);
+}
+// Near ray-sphere intersection in units of the satellite radius. Clamp AA rays to the limb.
+vec3 finiteMoonNormal(vec3 ray,float sinRadius){
+ vec3 across=(ray-uMoonDirection*dot(ray,uMoonDirection))/sinRadius;
+ across/=max(1.0,length(across));
+ float across2=dot(across,across);
+ float depth=sqrt(max(0.0,1.0-across2));
+ float rayCos=sqrt(1.0-sinRadius*sinRadius*across2);
+ return across*(rayCos-sinRadius*depth)-uMoonDirection*(rayCos*depth+sinRadius*across2);
 }
 vec3 pointStars(vec3 q){
  vec2 uv=vec2(fract(atan(q.y,q.x)/6.28318530718),asin(clamp(q.z,-1.0,1.0))/3.14159265359+.5);

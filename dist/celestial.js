@@ -8,6 +8,7 @@ export const planetRadiusBounds=Object.freeze({min:100000,max:100000000});
 export const satelliteDistanceBounds=Object.freeze({min:64,max:256});
 const defaultRadii={starRadiusDegrees:.006*180/Math.PI,satelliteRadiusDegrees:.007*180/Math.PI};
 const minMoonPeriod=2,maxMoonPeriod=1000;
+const moonInclination=.15;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function checkPlanetRadius(radius){
  if(!Number.isFinite(radius)||radius<planetRadiusBounds.min||radius>planetRadiusBounds.max)
@@ -72,11 +73,14 @@ export function celestialFrame(w){
  const phase=(w.elapsedDays%1)*TAU,lat=w.latitude;
  const rotate=v=>{const c=Math.cos(phase),s=Math.sin(phase),x=c*v[0]-s*v[1],y=s*v[0]+c*v[1];return [x,y*Math.cos(lat)-v[2]*Math.sin(lat),y*Math.sin(lat)+v[2]*Math.cos(lat)];};
  const sun=rotate([0,-1,0]);const orbit=w.moonPhase+moonAdvance(w.elapsedDays,w.moonPeriod);
- const moon=rotate([Math.sin(orbit),-Math.cos(orbit)*Math.cos(.15),Math.cos(orbit)*Math.sin(.15)]);
+ const sinInclination=Math.sin(moonInclination),cosInclination=Math.cos(moonInclination);
+ const moon=rotate([Math.sin(orbit),-Math.cos(orbit)*cosInclination,Math.cos(orbit)*sinInclination]);
  const daylight=clamp((sun[1]+.12)/.32,0,1),strength=Math.max(0,sun[1]);
  const moonPhase=(1-sun.reduce((s,x,i)=>s+x*moon[i],0))*.5,moonPower=.025*Math.max(0,moon[1])*moonPhase;
  const warm=clamp(strength*4,0,1),sunPower=4.4*Math.sqrt(strength);
- return {sun,moon,phase,latitude:lat,daylight,moonPhase,light:strength>0?sun:moon,lightColor:strength>0?[sunPower,sunPower*(.42+.48*warm),sunPower*(.22+.51*warm)]:[moonPower*.65,moonPower*.8,moonPower],ambient:.025+.975*daylight};
+ const frame={sun,moon,phase,latitude:lat,daylight,moonPhase,light:strength>0?sun:moon,lightColor:strength>0?[sunPower,sunPower*(.42+.48*warm),sunPower*(.22+.51*warm)]:[moonPower*.65,moonPower*.8,moonPower],ambient:.025+.975*daylight};
+ if(w.satelliteDistanceRadii!==undefined)frame.moonPole=rotate([0,sinInclination,cosInclination]);
+ return frame;
 }
 export function orbitalSatellite(w,moon,eye){
  const {satelliteDistanceRadii:distance,planetRadiusMeters:planetRadius}=w;

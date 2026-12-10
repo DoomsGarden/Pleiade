@@ -1,5 +1,7 @@
 uniform vec3 uSunDirection;
 uniform vec3 uMoonDirection;
+uniform vec3 uMoonBodyPole;
+uniform vec3 uMoonBodyPrime;
 uniform float uSunRadius;
 uniform float uMoonRadius;
 uniform vec3 uLightColor;
@@ -27,6 +29,15 @@ float moonRelief(vec3 p){
  float radius=.08+.62*skyHash(c+81.0),r=length(p*9.0-centre)/radius;
  crater+= .025*exp(-pow((r-1.0)*8.0,2.0))-.025*(1.0-smoothstep(.0,1.0,r));}
  return crater+.02*skyNoise(p*60.0);
+}
+// Near ray-sphere intersection in units of the satellite radius. Clamp AA rays to the limb.
+vec3 finiteMoonNormal(vec3 ray,float sinRadius){
+ vec3 across=(ray-uMoonDirection*dot(ray,uMoonDirection))/sinRadius;
+ across/=max(1.0,length(across));
+ float across2=dot(across,across);
+ float depth=sqrt(max(0.0,1.0-across2));
+ float rayCos=sqrt(1.0-sinRadius*sinRadius*across2);
+ return across*(rayCos-sinRadius*depth)-uMoonDirection*(rayCos*depth+sinRadius*across2);
 }
 vec3 pointStars(vec3 q){
  vec2 uv=vec2(fract(atan(q.y,q.x)/6.28318530718),asin(clamp(q.z,-1.0,1.0))/3.14159265359+.5);
@@ -233,16 +244,30 @@ vec3 celestialSky(vec3 direction,vec3 origin){
   float coverage=1.0-smoothstep(sunEdge-sunAA,sunEdge+sunAA,sunDistance);
   color+=vec3(12.0,9.0,5.5)*(.4+.6*mu)*granulation*coverage*(uOrbitView?1.0:smoothstep(-.02,.01,above));
  }
- // Fixed surface coordinates on the fictional moon; the same disc occludes the sky behind it.
+ // The same disc occludes the sky behind the fictional moon.
  float moonEdge=2.0*sin(uMoonRadius*.5),moonDistance=length(d-uMoonDirection);
  float moonAA=min(pixel,moonEdge*.55);
  if((uOrbitView||above>0.0)&&moonDistance<moonEdge+moonAA){
- vec3 tangent=normalize(cross(abs(uMoonDirection.y)>.95?vec3(1,0,0):vec3(0,1,0),uMoonDirection)),up=cross(uMoonDirection,tangent);
- vec2 xy=vec2(dot(d,tangent),dot(d,up))/sin(uMoonRadius);xy/=max(1.0,length(xy));
- float z=sqrt(max(0.0,1.0-dot(xy,xy)));vec3 surface=vec3(xy,z);
+ bool finiteOrbit=dot(uMoonBodyPole,uMoonBodyPole)>.5;
+ mat3 basis;
+ vec3 surface;
+ if(finiteOrbit){
+  // The prime meridian faces the planet and stays fixed as the camera moves.
+  vec3 east=cross(uMoonBodyPole,uMoonBodyPrime);
+  basis=mat3(east,uMoonBodyPole,uMoonBodyPrime);
+  surface=transpose(basis)*finiteMoonNormal(d,sin(uMoonRadius));
+ }else{
+  vec3 tangent=normalize(cross(abs(uMoonDirection.y)>.95?vec3(1,0,0):vec3(0,1,0),uMoonDirection));
+  vec3 up=cross(uMoonDirection,tangent);
+  vec2 xy=vec2(dot(d,tangent),dot(d,up))/sin(uMoonRadius);xy/=max(1.0,length(xy));
+  surface=vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
+  basis=mat3(tangent,up,-uMoonDirection);
+ }
  float relief=moonRelief(surface),e=.003;
- vec2 gradient=vec2(moonRelief(normalize(surface+vec3(e,0,0)))-relief,moonRelief(normalize(surface+vec3(0,e,0)))-relief)/e;
- vec3 normal=normalize(tangent*(xy.x-gradient.x*.045)+up*(xy.y-gradient.y*.045)-uMoonDirection*z);
+ vec3 gradient=vec3(moonRelief(normalize(surface+vec3(e,0,0)))-relief,moonRelief(normalize(surface+vec3(0,e,0)))-relief,0);
+ if(finiteOrbit)gradient.z=moonRelief(normalize(surface+vec3(0,0,e)))-relief;
+ vec3 reliefNormal=surface-gradient/e*.045;
+ vec3 normal=finiteOrbit?normalize(basis*reliefNormal):normalize(basis[0]*reliefNormal.x+basis[1]*reliefNormal.y-uMoonDirection*surface.z);
  float incidence=max(dot(normal,uSunDirection),0.0);
  float maria=smoothstep(.36,.65,skyNoise(surface*4.0));float albedo=mix(.18,.42,maria)+relief;
  vec3 lunar=vec3(.94,.93,.89)*albedo*(.006+incidence*2.0);

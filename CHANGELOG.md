@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.074 — relieve lunar fijo al satélite
+
+- El satélite a distancia finita presenta rotación síncrona cuando se observa desde órbita. El visor reconstruye el punto visible de la esfera para fijar cráteres y mares a la superficie y conserva la luz de la estrella al cambiar de posición.
+
+---
+
 # Versión de prueba 0.000.00.073 — distancia del satélite en órbita
 
 - **Distancia orbital del satélite** permite fijar de 64 a 256 radios planetarios desde el centro del planeta. En órbita, el satélite cambia de posición y tamaño aparente al mover la cámara. **Enfocar satélite** y **Seguir al enfocar** usan esa misma posición.

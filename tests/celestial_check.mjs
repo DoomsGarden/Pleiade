@@ -15,6 +15,7 @@ console.log('PASS deterministic catalogues, distinct seeds, export/import, valid
  const direction=[1,0,0];
  const world={...generateWorld(),planetRadiusMeters:1e8,satelliteRadiusDegrees:.25};
  assert.equal(orbitalSatellite(world,direction,[0,3e9,0]),null);
+ assert(!Object.hasOwn(celestialFrame(world),'moonPole'));
  for(const invalid of [null,'64',63.99,256.01,NaN,Infinity]){
   assert.throws(()=>setSatelliteDistance(world,invalid),RangeError);
   assert.throws(()=>validateWorld({...world,satelliteDistanceRadii:invalid}),RangeError);
@@ -37,6 +38,16 @@ console.log('PASS deterministic catalogues, distinct seeds, export/import, valid
  assert.equal(setSatelliteDistance(world,undefined),true);
  assert(!Object.hasOwn(world,'satelliteDistanceRadii'));
  console.log('PASS finite orbital satellite, bounded settings, angular radius and parallax independent of the planetary radius.');
+}
+
+{
+ const world={...generateWorld(),satelliteDistanceRadii:64};
+ for(const latitude of [-1.4,0,1.4])for(const elapsedDays of [0,.25,.5,365_000.375,1e7]){
+  const {moon,moonPole}=celestialFrame({...world,latitude,elapsedDays});
+  assert(Math.abs(Math.hypot(...moonPole)-1)<1e-12);
+  assert(Math.abs(moon.reduce((sum,component,i)=>sum+component*moonPole[i],0))<1e-12);
+ }
+ console.log('PASS: body pole stays orthonormal to the geocentric satellite at different local latitudes and times.');
 }
 
 {

@@ -84,6 +84,8 @@ En vista orbital, **Ajustes → Guardar informe** guarda el ojo relativo a la pa
 
 En **Ajustes → Cielo y mundo**, fija la **Distancia orbital del satélite** entre 64 y 256 radios planetarios desde el centro del planeta. En órbita, el tamaño y la dirección aparente cambian al desplazarte y **Enfocar satélite** apunta al disco que se está renderizando. El radio aparente configurado corresponde a la vista desde el centro del planeta. Deja la distancia vacía para recuperar la vista anterior. El mundo exportado guarda el valor si se ha fijado.
 
+Con esa distancia activa en órbita, el relieve del satélite gira en sincronía con su órbita y conserva la cara orientada hacia el planeta. Al moverte ves distintas zonas de la superficie. La misma estrella ilumina el relieve y determina qué parte del disco queda en sombra.
+
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.
 
 Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de visión** en **8°**. Arrastra hacia arriba o usa la flecha abajo con el lienzo enfocado para mirar verticalmente al suelo. Puedes girar ese encuadre y desplazarlo con dos dedos. **Volar por la escena** toma el mismo rumbo e inclinación.
