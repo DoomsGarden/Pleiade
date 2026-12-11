@@ -88,6 +88,8 @@ Con esa distancia activa en órbita, el relieve del satélite gira en sincronía
 
 En **Cielo y mundo**, **Inclinación orbital** admite de 0° a 30°. Déjala vacía para usar los 8,59° de los mundos anteriores. Con una distancia orbital fijada, una órbita alineada permite ver eclipses lunares desde un punto de vista lateral. El planeta oscurece únicamente la luz directa en el satélite según qué parte de la estrella tapa en cada zona del disco. El ajuste se guarda con el mundo.
 
+Si has fijado la distancia del satélite, en **Altitud orbital** puedes activar **Órbita exterior**. El techo se amplía hasta el 90 % de la distancia del satélite medida desde el centro del planeta. Usa el deslizador, **E/Q** o **Subir/Bajar** para acercarte. Si desactivas el modo o reduces su techo, la cámara desciende hasta el límite cuando hace falta y conserva el rumbo y la lente. Cada entrada en órbita empieza con el límite habitual de treinta radios de altitud.
+
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.
 
 Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de visión** en **8°**. Arrastra hacia arriba o usa la flecha abajo con el lienzo enfocado para mirar verticalmente al suelo. Puedes girar ese encuadre y desplazarlo con dos dedos. **Volar por la escena** toma el mismo rumbo e inclinación.

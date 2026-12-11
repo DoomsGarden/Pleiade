@@ -2209,3 +2209,47 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  view.onclick();
  console.log('PASS: orbital shadow activates for an aligned finite satellite and clears on inclination changes. Mock only.');
 }
+
+{
+ const radius=1e8,regular=30*radius;
+ const world={...generateWorld(713),planetRadiusMeters:radius,satelliteDistanceRadii:256};
+ const view=el('orbit-view'),slider=el('orbit-altitude'),outer=el('orbit-outer');
+ const distance=el('satellite-distance'),control=el('orbit-outer-control');
+ const orbit=()=>pleiade.report().orbit;
+ const setOuter=value=>{outer.checked=value;outer.onchange();pleiade.render();};
+ const toLimit=()=>{slider.value='1000';slider.oninput();pleiade.render();};
+ const setDistance=value=>{distance.value=value;distance.onchange();pleiade.render();};
+ pleiade.useScene('shore');pleiade.applyWorld(world);pleiade.render();
+ assert(control.hidden&&outer.disabled);
+ view.onclick();toLimit();
+ assert(!control.hidden&&!outer.disabled&&!outer.checked);
+ assert.equal(orbit().altitude,regular);
+ const fov=pleiade.report().celestial.opticalFov;
+ el('orbit-follow').checked=true;el('orbit-moon').onclick();
+ setOuter(true);
+ assert.equal(orbit().altitude,regular);
+ assert.equal(uniformWrites.get('uFarOrbit'),0);
+ toLimit();
+ assert.equal(orbit().altitude,22_940_000_000);
+ assert.equal(orbit().altitudeLimit,orbit().altitude);
+ assert(orbit().outer);
+ assert.equal(uniformWrites.get('uFarOrbit'),1);
+ setDistance('64');
+ assert.equal(orbit().altitude,5_660_000_000);
+ assert.equal(String(slider.value),'1000');
+ assert.equal(orbit().followTarget,'moon');
+ assert.equal(pleiade.report().celestial.opticalFov,fov);
+ assert(!Object.hasOwn(JSON.parse(savedWorldJson),'outer'));
+ setOuter(false);
+ assert.equal(orbit().altitude,regular);
+ assert.equal(uniformWrites.get('uFarOrbit'),0);
+ setOuter(true);toLimit();setDistance('');
+ assert(control.hidden&&outer.disabled&&!outer.checked);
+ assert.equal(orbit().altitude,regular);
+ assert(!('altitudeLimit' in orbit()));
+ setDistance('256');setOuter(true);toLimit();
+ view.onclick();view.onclick();
+ assert(!outer.checked&&orbit().altitude===120000);
+ view.onclick();
+ console.log('PASS: outer orbit preserves the default range, extends the ceiling and clamps on distance edits. Mock only.');
+}

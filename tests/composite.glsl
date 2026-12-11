@@ -196,6 +196,7 @@ uniform float uCloudTime;
 uniform vec3 uSkyObserver;
 uniform float uPlanetRadiusMeters;
 uniform bool uOrbitView;
+uniform bool uFarOrbit;
 float skyHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uWorldSeed)*43758.5453);}
 float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float moonRelief(vec3 p){
@@ -385,10 +386,12 @@ vec4 cloudToSurface(vec3 origin,vec3 ray,float distance){
  if(uCloudCached!=0&&(!hitsLower||distance>=lower.y)&&(!hitsUpper||distance>=upper.y))return cachedCloud(ray);
  return cloudVolume(origin,ray,distance);
 }
-vec4 planetHorizon(vec3 origin){
+vec4 planetHorizon(vec3 origin,out float orbitalSine){
+ orbitalSine=0.0;
  if(uOrbitView){
   vec3 radial=orbitRadial(origin);
   float inverseDistance=inversesqrt(dot(radial,radial));
+  orbitalSine=inverseDistance;
   float depression=(sqrt(max(cloudRadialDelta(origin,0.0),0.0))/uPlanetRadiusMeters)*inverseDistance;
   return vec4(radial*inverseDistance,depression);
  }
@@ -430,11 +433,22 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  float pixel=max(uSkyPixelAngle*.45,.000001);
  float above=d.y,skyCoverage=1.0,h=max(d.y,0.0);
  if(uPlanetRadiusMeters>0.0){
-  vec4 horizon=planetHorizon(origin);
-  above=dot(d,horizon.xyz)+horizon.w;
-  // Convert the angular pixel width to the slope of the dot product at the limb.
-  float limbPixel=uOrbitView?pixel*sqrt(max(.0001,1.0-horizon.w*horizon.w)):pixel;
-  skyCoverage=smoothstep(-limbPixel,limbPixel,above);
+  float orbitalSine;
+  vec4 horizon=planetHorizon(origin,orbitalSine);
+  float radialDirection=dot(d,horizon.xyz);
+  above=radialDirection+horizon.w;
+  if(uFarOrbit){
+   if(radialDirection<0.0){
+    // Compare angular sines at the distant limb to keep sub-pixel precision.
+    float gap=length(cross(d,horizon.xyz))-orbitalSine;
+    float limbPixel=pixel*horizon.w;
+    skyCoverage=smoothstep(-limbPixel,limbPixel,gap);
+   }
+  }else{
+   // Convert angular pixel width to the slope of the dot product at the limb.
+   float limbPixel=uOrbitView?pixel*sqrt(max(.0001,1.0-horizon.w*horizon.w)):pixel;
+   skyCoverage=smoothstep(-limbPixel,limbPixel,above);
+  }
   h=clamp(above/(1.0+horizon.w),0.0,1.0);
  }
  vec3 night=mix(vec3(.006,.009,.018),vec3(.0007,.0015,.004),sqrt(h));
@@ -452,7 +466,7 @@ vec3 celestialSky(vec3 direction,vec3 origin){
   if(skyCoverage<=0.0)return planet;
  }
  if(spaceBlend>0.0)color=mix(color,vec3(.0002,.0003,.0005),spaceBlend);
- if((uDaylight<.3||spaceBlend>0.0)&&above>0.0){
+ if((uDaylight<.3||spaceBlend>0.0)&&(uFarOrbit||above>0.0)){
   float lat=uLatitude;vec3 q=vec3(d.x,d.y*cos(lat)+d.z*sin(lat),-d.y*sin(lat)+d.z*cos(lat));
   float a=uStarAngle;q=vec3(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y,q.z);
   float daylightVisibility=1.0-smoothstep(0.0,.3,uDaylight),horizonVisibility=smoothstep(0.0,.12,above);

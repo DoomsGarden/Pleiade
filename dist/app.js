@@ -8,12 +8,14 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.076';
+const VERSION='0.000.00.077';
 const noMoonPole=[0,0,0];
 const noMoonShadow=[0,0];
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
+const regularOrbitAltitudeRadii=30;
+const outerOrbitFraction=.9;
 const orbitDistanceFormat=new Intl.NumberFormat('es-ES',{maximumFractionDigits:3});
 const params=new URLSearchParams(location.search);
 const state={ready:false,scene:'shore',biome:'forest',waterMode:'lake',underwater:false,buildingForm:'cabin',season:'summer',weather:'clear',quality:window.PleiadeAndroid?'eco':'balanced',materials:true,shadows:true,shadowSoft:true,water:true,ssr:false,contact:false,animation:true,waveStrength:.35,time:0,waveTime:0,frames:0,errors:[],fps:0,hdr:false,paused:false};
@@ -476,7 +478,11 @@ function endFlight(restoreView=false){
  syncFlightControls();
 }
 function canOrbit(){return world.planetRadiusMeters!==undefined&&!inHall();}
-function maxOrbitAltitude(){return Math.floor(30*world.planetRadiusMeters);}
+function canExtendOrbit(){return Boolean(orbit)&&world.satelliteDistanceRadii!==undefined;}
+function maxOrbitAltitude(){
+ const altitudeRadii=orbit.outer&&canExtendOrbit()?outerOrbitFraction*world.satelliteDistanceRadii-1:regularOrbitAltitudeRadii;
+ return Math.floor(altitudeRadii*world.planetRadiusMeters);
+}
 function syncOrbitAltitude(){
  const max=maxOrbitAltitude();
  if(orbit.altitude>max)orbit.altitude=max;
@@ -519,6 +525,11 @@ function syncOrbitUI(){
  $('orbit-altitude').disabled=!orbit;
  const follow=$('orbit-follow');
  follow.disabled=!orbit;
+ const canExtend=canExtendOrbit(), outer=$('orbit-outer');
+ $('orbit-outer-control').hidden=!canExtend;
+ outer.disabled=!canExtend;
+ if(orbit&&!canExtend)orbit.outer=false;
+ outer.checked=Boolean(orbit?.outer);
  if(orbit)syncOrbitAltitude();
  else follow.checked=false;
 }
@@ -536,7 +547,7 @@ function beginOrbit(){
  const arrival=eye&&eye[1]>=planetaryCeiling-.001?atmosphericFrame(eye,flight.yaw,flight.pitch):null;
  endFlight(true);
  clearPointerState();
- orbit={...centeredOrbit,previousFov:opticalFov,previousFlight,altitude:planetaryCeiling};
+ orbit={...centeredOrbit,outer:false,previousFov:opticalFov,previousFlight,altitude:planetaryCeiling};
  if(arrival){
   const [x,y,z]=arrival.eye;
   const radius=world.planetRadiusMeters,radialY=radius+y;
@@ -884,6 +895,7 @@ function restoreWorldSettings(w){
 function applyWorld(w){restoreWorldSettings(w);if(state.scene==='biomes')regenerateBiome();if(watershed)regenerateShore();uploadStars();cloudKey='';shadowDirty=true;syncSkyUI();syncCelestialControls();syncInspectionAltitude();saveWorld();}
 function skyUniforms(p,c,observer=c.eye){
  ui(p,'uOrbitView',Number(orbit!==null));
+ ui(p,'uFarOrbit',Number(Boolean(orbit?.outer&&orbit.altitude>Math.floor(regularOrbitAltitudeRadii*world.planetRadiusMeters))));
  uf(p,'uSkyPixelAngle',2*Math.tan(opticalFov*Math.PI/360)/canvas.height);
  uf(p,'uWorldSeed',world.seed%65536);uf(p,'uCloudAmount',cloudAmount);
  uf(p,'uCloudTime',state.time);uv(p,'uSkyObserver',observer);
@@ -1041,7 +1053,7 @@ function orbitReport(){
  const look=tracking?orbitLookAt(math.scale(tracking.back,-1),tracking.right):orbit.look;
  const beyondPole=Math.abs(meridian)>polePitch;
  const latitude=beyondPole?Math.sign(meridian)*Math.PI-meridian:meridian;
- return {eye,position,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look},...(tracking&&{followTarget:tracking.target}),...(orbit.moving&&{moving:true})};
+ return {eye,position,altitude,longitude:wrapOrbitAngle(beyondPole?longitude+Math.PI:longitude),latitude,look:look&&{...look},...(tracking&&{followTarget:tracking.target}),...(orbit.moving&&{moving:true}),...(orbit.outer&&{outer:true,altitudeLimit:maxOrbitAltitude()})};
 }
 function report(){return {viewer:VERSION,desktopBase:'0.003.0.17',browser:navigator.userAgent,screen:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},render:{width:canvas.width,height:canvas.height,shadow:shadowSize,shadowDepthMiB:shadowSize*shadowSize*4/1048576,trianglesPerPass:orbit?0:submittedTriangles,needleBundles:orbit?0:needleBundles,foliageBundles:orbit?0:foliageBundles,shadowFilter:state.shadowSoft?'continuous-tent-9':'box-9',hdr:state.hdr},settings:{...state},glassPanes:glassGroup?.instances??0,shore:state.scene==='shore'?{mode:state.waterMode,width:watershed.area,contacts:waterContacts.length/3,bridge:shoreBridge?bridgeStyle:null}:null,climate:{...climate},detached:detached?.pieces.size??0,biome:state.scene==='biomes'?{seed:world.seed,plants:activeBiome.plants,rocks:activeBiome.rocks,trees:activeBiome.trees,understory:activeBiome.understory,tiles:activeBiome.terrain.pieces.length,vines:activeBiome.vines}:null,celestial:{seed:world.seed,elapsedDays:world.elapsedDays,daySeconds:world.daySeconds,running:skyRunning,cloudAmount,flightAltitude:inspectionAltitude(),flightCeiling:flightCeiling(),opticalFov,turbidity,planetRadiusMeters:world.planetRadiusMeters??null},camera,flight:flightReport(),orbit:orbitReport(),capabilities:{webgl:gl?gl.getParameter(gl.VERSION):null,maxTextureSize:gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):null},cloudCache:{enabled:cloudReuse,width:cloudWidth,height:cloudWidth/2,updates:cloudBuilds,estimatedMiB:cloudWidth*cloudWidth/2*(state.hdr?8:4)/1048576},memoryPolicy:{budgetMiB:4096,kind:'design ceiling, not measured browser allocation'},note:'FPS de presentación del navegador; no es tiempo GPU ni un benchmark de la RTX.'};}
 function adjustLook(yawDelta,pitchDelta){
@@ -1139,6 +1151,7 @@ function setupUI(){
   try{
    const distance=satelliteDistance.validity?.badInput?NaN:satelliteDistance.value===''?undefined:Number(satelliteDistance.value);
    if(setSatelliteDistance(world,distance)){
+    if(orbit)syncOrbitUI();
     saveWorld();
     if(state.paused&&orbit)render();
    }
@@ -1168,6 +1181,13 @@ function setupUI(){
  $('clouds').oninput=()=>{cloudAmount=Number($('clouds').value);};
  $('clouds').onchange=saveWorld;
  $('flight-altitude').oninput=()=>inspectAt(Number($('flight-altitude').value));
+ const outerOrbit=$('orbit-outer');
+ outerOrbit.onchange=()=>{
+  if(!canExtendOrbit())return;
+  orbit.outer=outerOrbit.checked;
+  syncOrbitAltitude();
+  if(state.paused)render();
+ };
  const orbitAltitude=$('orbit-altitude');
  orbitAltitude.oninput=()=>{
   if(!orbit)return;
