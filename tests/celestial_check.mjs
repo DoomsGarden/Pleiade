@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
-import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite} from '../dist/celestial.js';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite,setMoonInclination,orbitalMoonShadow} from '../dist/celestial.js';
 const a=generateWorld(12345),b=generateWorld(12345),other=generateWorld(99);
 assert.deepEqual(a,b);assert.notDeepEqual(a.stars,other.stars);assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(a))),a);
 for(const seed of [0,1,4294967295])assert.equal(validateWorld(generateWorld(seed)).stars.length,1800);
@@ -48,6 +48,35 @@ console.log('PASS deterministic catalogues, distinct seeds, export/import, valid
   assert(Math.abs(moon.reduce((sum,component,i)=>sum+component*moonPole[i],0))<1e-12);
  }
  console.log('PASS: body pole stays orthonormal to the geocentric satellite at different local latitudes and times.');
+}
+
+{
+ const world={...generateWorld(),latitude:0,elapsedDays:.5,moonPeriod:20,moonPhase:.95*Math.PI,
+              planetRadiusMeters:1e8,satelliteDistanceRadii:64,starRadiusDegrees:.25,satelliteRadiusDegrees:.45};
+ const legacy=celestialFrame(world);
+ for(const invalid of [null,'0',-.01,30.01,NaN,Infinity]){
+  assert.throws(()=>setMoonInclination(world,invalid),RangeError);
+  assert.throws(()=>validateWorld({...world,moonInclinationDegrees:invalid}),RangeError);
+ }
+ const shadow=(w,eye)=>{
+  const frame=celestialFrame(w);
+  return orbitalMoonShadow(w,frame,orbitalSatellite(w,frame.moon,eye));
+ };
+ assert.equal(shadow(world,[0,3e9,0]),null);
+ assert(setMoonInclination(world,0));
+ assert.equal(validateWorld(JSON.parse(JSON.stringify(world))).moonInclinationDegrees,0);
+ for(const scale of [1e5,1e8]){
+  const aligned={...world,planetRadiusMeters:scale};
+  const expected=[64,64*Math.sin(.45*Math.PI/180)];
+  assert.deepEqual(shadow(aligned,[0,30*scale,0]),expected);
+  assert.deepEqual(shadow(aligned,[31*scale,-scale,0]),expected);
+  assert.deepEqual(shadow({...aligned,moonPhase:world.moonPhase+.95*Math.PI/180},[0,30*scale,0]),expected);
+  assert.equal(shadow({...aligned,moonPhase:world.moonPhase+2*Math.PI/180},[0,30*scale,0]),null);
+  assert.equal(shadow({...aligned,moonPhase:0},[0,30*scale,0]),null);
+ }
+ assert(setMoonInclination(world,undefined));
+ assert.deepEqual(celestialFrame(world),legacy);
+ console.log('PASS: lunar eclipse cone covers the possible penumbra and is independent of radius scale and camera.');
 }
 
 {

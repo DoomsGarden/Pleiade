@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.076 — eclipses del satélite en órbita
+
+- El planeta puede bloquear la luz directa sobre el satélite a distancia finita. La penumbra depende del tamaño aparente de la estrella. La inclinación orbital configurable permite preparar alineaciones y conservar la inclinación de mundos anteriores.
+
+---
+
 # Versión de prueba 0.000.00.075 — contexto de render por fotograma
 
 - Los informes del motor nativo registran la resolución, la cámara, su campo de visión y los ajustes de dibujo en cada fila. Los picos mantienen los mismos datos para poder asociar una pausa al estado de la escena en ese momento.

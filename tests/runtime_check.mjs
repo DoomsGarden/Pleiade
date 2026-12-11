@@ -2184,3 +2184,28 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  view.onclick();
  console.log('PASS: orbital parallax drives both rendering and satellite focus, persists settings, and leaves the local sky intact. Mock only.');
 }
+
+{
+ const world={...generateWorld(713),planetRadiusMeters:1e8,satelliteDistanceRadii:64,
+              latitude:0,elapsedDays:.5,moonPeriod:20,moonPhase:.95*Math.PI,
+              starRadiusDegrees:.25,satelliteRadiusDegrees:.45};
+ const inclination=el('moon-inclination'),view=el('orbit-view');
+ const setInclination=value=>{inclination.value=value;inclination.onchange();pleiade.render();};
+ const shadow=()=>uniformWrites.get('uMoonShadowRadii');
+ pleiade.useScene('shore');pleiade.applyWorld(world);pleiade.render();
+ setInclination('0');
+ assert.deepEqual(shadow(),[0,0]);
+ assert.equal(JSON.parse(savedWorldJson).moonInclinationDegrees,0);
+ view.onclick();pleiade.render();
+ assert.deepEqual(shadow(),[64,64*Math.sin(.45*Math.PI/180)]);
+ setInclination('31');
+ assert.equal(inclination.value,0);
+ assert.equal(shadow()[0],64);
+ setInclination('5');
+ assert.deepEqual(shadow(),[0,0]);
+ setInclination('');
+ assert(!Object.hasOwn(JSON.parse(savedWorldJson),'moonInclinationDegrees'));
+ assert.deepEqual(shadow(),[0,0]);
+ view.onclick();
+ console.log('PASS: orbital shadow activates for an aligned finite satellite and clears on inclination changes. Mock only.');
+}

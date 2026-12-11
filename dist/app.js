@@ -1,4 +1,4 @@
-import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius,satelliteDistanceBounds,setSatelliteDistance,orbitalSatellite} from './celestial.js?v=0.000.00.074';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,cloudTransmission,angularRadiusBounds,planetRadiusBounds,setMoonPeriod,setPlanetRadius,satelliteDistanceBounds,setSatelliteDistance,orbitalSatellite,moonInclinationBounds,setMoonInclination,orbitalMoonShadow} from './celestial.js?v=0.000.00.076';
 import {biomes,createBiome,copyPrototype} from './biomes.js?v=0.000.00.022';
 import {createWatershed,waterModes,driftSamples,channel,lakeBank,waterBase,channelWaterExtent,channelRockFooting} from './watershed.js?v=0.000.00.027';
 import {climateAt,seasons,weatherModes} from './climate.js?v=0.000.00.031';
@@ -8,8 +8,9 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.075';
+const VERSION='0.000.00.076';
 const noMoonPole=[0,0,0];
+const noMoonShadow=[0,0];
 const polePitch=Math.PI/2;
 const orbitAltitudeSteps=1000;
 const orbitAltitudeTravelSeconds=8;
@@ -764,6 +765,7 @@ function orbitalFrame(){
  }
  const frame=projectedFrame(eye,math.viewFromAxes(eye,axes.right,axes.up,axes.back));
  frame.moon=moon;
+ frame.moonShadow=orbitalMoonShadow(world,skyFrame,moon);
  return frame;
 }
 function cameraFrame(){
@@ -861,6 +863,7 @@ const radiusLabel=(id,degrees)=>{$(id+'-label').textContent=degrees.toFixed(2)+'
 function syncCelestialControls(){
  for(const [id,key] of radiusControls){$(id).value=world[key];radiusLabel(id,world[key]);}
  $('moon-period').value=world.moonPeriod;
+ $('moon-inclination').value=world.moonInclinationDegrees??'';
  $('satellite-distance').value=world.satelliteDistanceRadii??'';
  $('planet-radius').value=world.planetRadiusMeters??'';
  if(!canOrbit())endOrbit();
@@ -888,6 +891,7 @@ function skyUniforms(p,c,observer=c.eye){
  uf(p,'uSunRadius',world.starRadiusDegrees*Math.PI/180);uf(p,'uMoonRadius',c.moon?.radius??world.satelliteRadiusDegrees*Math.PI/180);
  uv(p,'uMoonBodyPole',c.moon?skyFrame.moonPole:noMoonPole);
  if(c.moon)uv(p,'uMoonBodyPrime',math.scale(skyFrame.moon,-1));
+ gl.uniform2f(loc(p,'uMoonShadowRadii'),...(c.moonShadow??noMoonShadow));
  uf(p,'uPlanetRadiusMeters',world.planetRadiusMeters??0);
  uv(p,'uLightColor',surfaceLightColor);uf(p,'uSkyAmbient',surfaceAmbient);
  uv(p,'uCloudLightColor',skyFrame.lightColor);uf(p,'uCloudAmbient',skyFrame.ambient);
@@ -904,7 +908,7 @@ function updateCloudCache(c){
  const observer=flight?c.eye.map((position,i)=>Math.round(position/cell[i])*cell[i]):c.eye;
  // A running sky uses the same four updates per second as weather animation.
  const skyTime=skyRunning&&!state.paused?null:Math.floor(world.elapsedDays*world.daySeconds*4);
- const key=JSON.stringify([world.seed,world.moonPhase,world.moonPeriod,world.latitude,world.planetRadiusMeters??0,cloudAmount,world.daySeconds,skyTime,Math.floor(state.time*4)]);
+ const key=JSON.stringify([world.seed,world.moonPhase,world.moonPeriod,world.moonInclinationDegrees??null,world.latitude,world.planetRadiusMeters??0,cloudAmount,world.daySeconds,skyTime,Math.floor(state.time*4)]);
  if(key===cloudKey){
   if(observer.every((value,i)=>value===cloudOrigin[i]))return;
   if(flight&&state.time-cloudBuiltAt<.12)return;
@@ -1113,6 +1117,20 @@ function setupUI(){
    }
   }catch(error){toast(error.message);}
   moonPeriod.value=world.moonPeriod;
+ };
+ const moonInclination=$('moon-inclination');
+ moonInclination.min=moonInclinationBounds.min;
+ moonInclination.max=moonInclinationBounds.max;
+ moonInclination.onchange=()=>{
+  try{
+   const degrees=moonInclination.validity?.badInput?NaN:moonInclination.value===''?undefined:Number(moonInclination.value);
+   if(setMoonInclination(world,degrees)){
+    cloudKey='';shadowDirty=true;
+    saveWorld();
+    if(state.paused)render();
+   }
+  }catch(error){toast(error.message);}
+  moonInclination.value=world.moonInclinationDegrees??'';
  };
  const satelliteDistance=$('satellite-distance');
  satelliteDistance.min=satelliteDistanceBounds.min;

@@ -6,9 +6,10 @@ export const TAU=Math.PI*2;
 export const angularRadiusBounds=Object.freeze({min:.05,max:2});
 export const planetRadiusBounds=Object.freeze({min:100000,max:100000000});
 export const satelliteDistanceBounds=Object.freeze({min:64,max:256});
+export const moonInclinationBounds=Object.freeze({min:0,max:30});
 const defaultRadii={starRadiusDegrees:.006*180/Math.PI,satelliteRadiusDegrees:.007*180/Math.PI};
 const minMoonPeriod=2,maxMoonPeriod=1000;
-const moonInclination=.15;
+const defaultMoonInclination=.15;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function checkPlanetRadius(radius){
  if(!Number.isFinite(radius)||radius<planetRadiusBounds.min||radius>planetRadiusBounds.max)
@@ -23,6 +24,17 @@ export function setSatelliteDistance(world,distance){
  if(distance===world.satelliteDistanceRadii)return false;
  if(distance===undefined)delete world.satelliteDistanceRadii;
  else world.satelliteDistanceRadii=distance;
+ return true;
+}
+function checkMoonInclination(degrees){
+ if(!Number.isFinite(degrees)||degrees<moonInclinationBounds.min||degrees>moonInclinationBounds.max)
+  throw new RangeError('La inclinación del satélite debe estar entre 0 y 30 grados.');
+}
+export function setMoonInclination(world,degrees){
+ if(degrees!==undefined)checkMoonInclination(degrees);
+ if(degrees===world.moonInclinationDegrees)return false;
+ if(degrees===undefined)delete world.moonInclinationDegrees;
+ else world.moonInclinationDegrees=degrees;
  return true;
 }
 export function setPlanetRadius(world,radius){
@@ -55,6 +67,7 @@ export function validateWorld(w){
  if(Object.hasOwn(w,'flightAnchor'))readFlightAnchor(w.flightAnchor);
  if(Object.hasOwn(w,'planetRadiusMeters'))checkPlanetRadius(w.planetRadiusMeters);
  if(Object.hasOwn(w,'satelliteDistanceRadii'))checkSatelliteDistance(w.satelliteDistanceRadii);
+ if(Object.hasOwn(w,'moonInclinationDegrees'))checkMoonInclination(w.moonInclinationDegrees);
  return {...defaultRadii,...structuredClone(w)};
 }
 // Reduce the elapsed days before multiplying by TAU, including old worlds far from day zero.
@@ -73,7 +86,8 @@ export function celestialFrame(w){
  const phase=(w.elapsedDays%1)*TAU,lat=w.latitude;
  const rotate=v=>{const c=Math.cos(phase),s=Math.sin(phase),x=c*v[0]-s*v[1],y=s*v[0]+c*v[1];return [x,y*Math.cos(lat)-v[2]*Math.sin(lat),y*Math.sin(lat)+v[2]*Math.cos(lat)];};
  const sun=rotate([0,-1,0]);const orbit=w.moonPhase+moonAdvance(w.elapsedDays,w.moonPeriod);
- const sinInclination=Math.sin(moonInclination),cosInclination=Math.cos(moonInclination);
+ const inclination=w.moonInclinationDegrees===undefined?defaultMoonInclination:w.moonInclinationDegrees*Math.PI/180;
+ const sinInclination=Math.sin(inclination),cosInclination=Math.cos(inclination);
  const moon=rotate([Math.sin(orbit),-Math.cos(orbit)*cosInclination,Math.cos(orbit)*sinInclination]);
  const daylight=clamp((sun[1]+.12)/.32,0,1),strength=Math.max(0,sun[1]);
  const moonPhase=(1-sun.reduce((s,x,i)=>s+x*moon[i],0))*.5,moonPower=.025*Math.max(0,moon[1])*moonPhase;
@@ -90,7 +104,16 @@ export function orbitalSatellite(w,moon,eye){
  offset[1]-=1;
  const range=Math.hypot(...offset);
  const radiusAtCentre=w.satelliteRadiusDegrees*Math.PI/180;
- return {direction:offset.map(component=>component/range),radius:Math.asin(distance*Math.sin(radiusAtCentre)/range)};
+ const radiusRadii=distance*Math.sin(radiusAtCentre);
+ return {direction:offset.map(component=>component/range),radius:Math.asin(radiusRadii/range),radiusRadii};
+}
+export function orbitalMoonShadow(w,frame,moon){
+ if(!moon)return null;
+ const distance=w.satelliteDistanceRadii;
+ // The combined sphere bounds rays from every point on the satellite to the planet.
+ const outerCone=Math.asin((1+moon.radiusRadii)/distance)+w.starRadiusDegrees*Math.PI/180;
+ const alignment=-frame.sun.reduce((sum,component,axis)=>sum+component*frame.moon[axis],0);
+ return alignment>=Math.cos(outerCone)?[distance,moon.radiusRadii]:null;
 }
 export function starAtlas(w,width=512,height=256){
  // Angular catalogue cache: strongest source per cell, never painted blobs.

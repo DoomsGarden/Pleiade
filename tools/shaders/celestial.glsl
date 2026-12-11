@@ -2,6 +2,7 @@ uniform vec3 uSunDirection;
 uniform vec3 uMoonDirection;
 uniform vec3 uMoonBodyPole;
 uniform vec3 uMoonBodyPrime;
+uniform vec2 uMoonShadowRadii;
 uniform float uSunRadius;
 uniform float uMoonRadius;
 uniform vec3 uLightColor;
@@ -38,6 +39,19 @@ vec3 finiteMoonNormal(vec3 ray,float sinRadius){
  float depth=sqrt(max(0.0,1.0-across2));
  float rayCos=sqrt(1.0-sinRadius*sinRadius*across2);
  return across*(rayCos-sinRadius*depth)-uMoonDirection*(rayCos*depth+sinRadius*across2);
+}
+// Approximate the apparent discs in the angular plane, scaled by the star radius.
+float moonIllumination(vec3 surfaceNormal){
+ vec3 planet=uMoonBodyPrime*uMoonShadowRadii.x-surfaceNormal*uMoonShadowRadii.y;
+ float d=atan(length(cross(uSunDirection,planet)),dot(uSunDirection,planet))/uSunRadius;
+ float r=asin(1.0/length(planet))/uSunRadius;
+ if(d>=1.0+r)return 1.0;
+ if(d<=abs(1.0-r))return max(0.0,1.0-r*r);
+ float offset=(d*d+1.0-r*r)/(2.0*d);
+ float sunArea=acos(clamp(offset,-1.0,1.0));
+ float planetArea=r*r*acos(clamp((d-offset)/r,-1.0,1.0));
+ float overlap=sunArea+planetArea-d*sqrt(max(0.0,1.0-offset*offset));
+ return clamp(1.0-overlap/3.14159265359,0.0,1.0);
 }
 vec3 pointStars(vec3 q){
  vec2 uv=vec2(fract(atan(q.y,q.x)/6.28318530718),asin(clamp(q.z,-1.0,1.0))/3.14159265359+.5);
@@ -269,6 +283,7 @@ vec3 celestialSky(vec3 direction,vec3 origin){
  vec3 reliefNormal=surface-gradient/e*.045;
  vec3 normal=finiteOrbit?normalize(basis*reliefNormal):normalize(basis[0]*reliefNormal.x+basis[1]*reliefNormal.y-uMoonDirection*surface.z);
  float incidence=max(dot(normal,uSunDirection),0.0);
+ if(uMoonShadowRadii.x>0.0&&incidence>0.0)incidence*=moonIllumination(basis*surface);
  float maria=smoothstep(.36,.65,skyNoise(surface*4.0));float albedo=mix(.18,.42,maria)+relief;
  vec3 lunar=vec3(.94,.93,.89)*albedo*(.006+incidence*2.0);
  float coverage=1.0-smoothstep(moonEdge-moonAA,moonEdge+moonAA,moonDistance);
