@@ -90,6 +90,8 @@ En **Cielo y mundo**, **Inclinación orbital** admite de 0° a 30°. Déjala vac
 
 Si has fijado la distancia del satélite, en **Altitud orbital** puedes activar **Órbita exterior**. El techo se amplía hasta el 90 % de la distancia del satélite medida desde el centro del planeta. Usa el deslizador, **E/Q** o **Subir/Bajar** para acercarte. Si desactivas el modo o reduces su techo, la cámara desciende hasta el límite cuando hace falta y conserva el rumbo y la lente. Cada entrada en órbita empieza con el límite habitual de treinta radios de altitud.
 
+Al seguir un satélite a distancia finita, la cámara conserva la orientación de la imagen mientras cambia su dirección aparente. Funciona también al pasar por encima o por debajo del polo celeste en órbita exterior. Al quitar el seguimiento, el encuadre se mantiene disponible para el control manual.
+
 En **Estación y clima**, eleva **Cobertura de nubes**. En **Cielo y mundo**, fija la altura de inspección en **2.200 m** y pulsa **Volar por la escena**. Arrastra para mirar hacia el lago a través de la capa inferior. Repite a **350 m** para ver la orilla desde debajo de la capa. El visor arranca con cielo despejado. Desde `0.000.00.023`, las nubes que quedan delante de una ventana también atenúan su reflejo.
 
 Desde `0.000.00.029`, fija **Altura de inspección** en **6.000 m** y **Campo de visión** en **8°**. Arrastra hacia arriba o usa la flecha abajo con el lienzo enfocado para mirar verticalmente al suelo. Puedes girar ese encuadre y desplazarlo con dos dedos. **Volar por la escena** toma el mismo rumbo e inclinación.

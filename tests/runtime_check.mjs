@@ -2253,3 +2253,53 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  view.onclick();
  console.log('PASS: outer orbit preserves the default range, extends the ceiling and clamps on distance edits. Mock only.');
 }
+
+{
+ const world={...generateWorld(718),latitude:0,elapsedDays:.5,moonPeriod:20,
+              moonPhase:1.95*Math.PI,moonInclinationDegrees:30,
+              planetRadiusMeters:100000,satelliteDistanceRadii:64};
+ const view=el('orbit-view'),slider=el('orbit-altitude'),outer=el('orbit-outer'),follow=el('orbit-follow');
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const difference=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+ const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
+ const setAltitude=step=>{slider.value=String(step);slider.oninput();pleiade.render();};
+ const followsMoon=()=>assert(difference(axes()[2],uniformWrites.get('uMoonDirection'))<1e-7);
+ pleiade.useScene('shore');pleiade.applyWorld(world);view.onclick();
+ outer.checked=true;outer.onchange();
+ const poleAltitude=(64*Math.cos(Math.PI/6)-1)*world.planetRadiusMeters;
+ const poleStep=1000*Math.log(poleAltitude/120000)/Math.log(5660000/120000);
+ const lower=Math.floor(poleStep)-2,upper=Math.ceil(poleStep)+2;
+ setAltitude(lower);
+ el('orbit-moon').onclick();pleiade.render();
+ const initial=axes();
+ follow.checked=true;el('orbit-moon').onclick();pleiade.render();
+ assert(axes().every((axis,i)=>difference(axis,initial[i])<1e-7));
+ const fov=pleiade.report().celestial.opticalFov;
+ assert(initial[2][1]>0&&initial[2][2]>.99);
+ for(let step=lower+1;step<=upper;step++){
+  const before=axes();
+  setAltitude(step);followsMoon();
+  assert(difference(axes()[0],before[0])<.03);
+  assert(difference(axes()[1],before[1])<.03);
+ }
+ assert(axes()[2][1]<0&&axes()[2][2]>.99);
+ for(let step=upper-1;step>=lower;step--)setAltitude(step);
+ assert(axes().every((axis,i)=>difference(axis,initial[i])<1e-7));
+ assert.equal(pleiade.report().celestial.opticalFov,fov);
+
+ const distance=el('satellite-distance');distance.value='';distance.onchange();pleiade.render();
+ const {satelliteDistanceRadii,...distantWorld}=world;
+ const jumpTo=days=>{
+  pleiade.applyWorld({...distantWorld,elapsedDays:days,moonInclinationDegrees:0,moonPhase:(2-days/10)*Math.PI});
+  pleiade.render();followsMoon();
+ };
+ jumpTo(.5);
+ const beforeCut=axes();
+ jumpTo(1);
+ assert(dot(beforeCut[2],axes()[2])<-.99999);
+ assert(difference(beforeCut[0],axes()[0])<1e-7);
+ const tracked=axes();follow.checked=false;follow.onchange();pleiade.render();
+ assert(axes().every((axis,i)=>difference(axis,tracked[i])<1e-7));
+ view.onclick();
+ console.log('PASS: finite satellite tracking keeps orientation through the apparent pole and an antipodal cut. Mock only.');
+}

@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.078 — seguimiento lunar estable
+
+- El seguimiento de un satélite a distancia finita conserva la orientación de la cámara al cruzar su polo aparente y al volver al control manual.
+
+---
+
 # Versión de prueba 0.000.00.077 — órbita exterior
 
 - Con un satélite a distancia finita, **Órbita exterior** amplía el recorrido hasta el 90 % de su distancia al centro del planeta. El limbo del planeta usa una proyección estable al alejar la cámara más allá de la órbita habitual.
