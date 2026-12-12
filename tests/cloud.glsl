@@ -8,6 +8,7 @@ uniform vec3 uMoonDirection;
 uniform vec3 uMoonBodyPole;
 uniform vec3 uMoonBodyPrime;
 uniform vec2 uMoonShadowRadii;
+uniform vec2 uPlanetShadowRadii;
 uniform float uSunRadius;
 uniform float uMoonRadius;
 uniform vec3 uLightColor;
@@ -47,16 +48,17 @@ vec3 finiteMoonNormal(vec3 ray,float sinRadius){
  return across*(rayCos-sinRadius*depth)-uMoonDirection*(rayCos*depth+sinRadius*across2);
 }
 // Approximate the apparent discs in the angular plane, scaled by the star radius.
-float moonIllumination(vec3 surfaceNormal){
- vec3 planet=uMoonBodyPrime*uMoonShadowRadii.x-surfaceNormal*uMoonShadowRadii.y;
- float d=atan(length(cross(uSunDirection,planet)),dot(uSunDirection,planet))/uSunRadius;
- float r=asin(1.0/length(planet))/uSunRadius;
+float visibleStarFraction(vec3 occluder,float radius){
+ float d=atan(length(cross(uSunDirection,occluder)),dot(uSunDirection,occluder))/uSunRadius;
+ float r=asin(radius/length(occluder))/uSunRadius;
  if(d>=1.0+r)return 1.0;
  if(d<=abs(1.0-r))return max(0.0,1.0-r*r);
- float offset=(d*d+1.0-r*r)/(2.0*d);
- float sunArea=acos(clamp(offset,-1.0,1.0));
- float planetArea=r*r*acos(clamp((d-offset)/r,-1.0,1.0));
- float overlap=sunArea+planetArea-d*sqrt(max(0.0,1.0-offset*offset));
+ float offset=clamp((1.0+(d-r)*(d+r))/(2.0*d),-1.0,1.0);
+ float halfChord=sqrt(max(0.0,(1.0-offset)*(1.0+offset)));
+ float occluderCos=(d-offset)/r,occluderSin=halfChord/r;
+ // atan retains the small segment angle when a large occluder is near tangency.
+ float occluderArea=r*r*(atan(occluderSin,occluderCos)-occluderSin*occluderCos);
+ float overlap=acos(offset)-offset*halfChord+occluderArea;
  return clamp(1.0-overlap/3.14159265359,0.0,1.0);
 }
 vec3 pointStars(vec3 q){

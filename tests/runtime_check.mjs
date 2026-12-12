@@ -2229,6 +2229,32 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
 }
 
 {
+ const world={...generateWorld(720),latitude:0,elapsedDays:.5,moonPeriod:20,moonPhase:1.95*Math.PI,
+              planetRadiusMeters:1e5,satelliteDistanceRadii:64,moonInclinationDegrees:0,
+              starRadiusDegrees:.25,satelliteRadiusDegrees:.45};
+ const view=el('orbit-view'),distance=el('satellite-distance');
+ const solar=()=>uniformWrites.get('uPlanetShadowRadii');
+ const lunar=()=>uniformWrites.get('uMoonShadowRadii');
+ pleiade.useScene('shore');pleiade.applyWorld(world);pleiade.render();
+ assert.deepEqual(solar(),[0,0]);
+ view.onclick();pleiade.render();
+ assert.deepEqual(solar(),[64,64*Math.sin(.45*Math.PI/180)]);
+ assert.deepEqual(lunar(),[0,0]);
+ pleiade.applyWorld({...world,moonPhase:world.moonPhase+2*Math.PI/180});pleiade.render();
+ assert.deepEqual(solar(),[0,0]);
+ pleiade.applyWorld({...world,moonPhase:world.moonPhase-Math.PI});pleiade.render();
+ assert.deepEqual(solar(),[0,0]);
+ assert.deepEqual(lunar(),[64,64*Math.sin(.45*Math.PI/180)]);
+ pleiade.applyWorld(world);pleiade.render();
+ assert(solar()[0]>0);
+ distance.value='';distance.onchange();pleiade.render();
+ assert.deepEqual(solar(),[0,0]);
+ pleiade.applyWorld(world);view.onclick();pleiade.render();
+ assert.deepEqual(solar(),[0,0]);
+ console.log('PASS: orbital solar shadow activates only with the finite foreground satellite and clears on exit. Mock only.');
+}
+
+{
  const radius=1e8,regular=30*radius;
  const world={...generateWorld(713),planetRadiusMeters:radius,satelliteDistanceRadii:256};
  const view=el('orbit-view'),slider=el('orbit-altitude'),outer=el('orbit-outer');

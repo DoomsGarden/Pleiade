@@ -107,13 +107,20 @@ export function orbitalSatellite(w,moon,eye){
  const radiusRadii=distance*Math.sin(radiusAtCentre);
  return {direction:offset.map(component=>component/range),radius:Math.asin(radiusRadii/range),radiusRadii};
 }
-export function orbitalMoonShadow(w,frame,moon){
+function orbitalShadowRadii(w,frame,moon,alignmentSign){
  if(!moon)return null;
+ const alignment=alignmentSign*frame.sun.reduce((sum,component,axis)=>sum+component*frame.moon[axis],0);
+ if(alignment<=0)return null;
  const distance=w.satelliteDistanceRadii;
- // The combined sphere bounds rays from every point on the satellite to the planet.
+ // The sum of the radii bounds rays from either body's surface to the other.
  const outerCone=Math.asin((1+moon.radiusRadii)/distance)+w.starRadiusDegrees*Math.PI/180;
- const alignment=-frame.sun.reduce((sum,component,axis)=>sum+component*frame.moon[axis],0);
  return alignment>=Math.cos(outerCone)?[distance,moon.radiusRadii]:null;
+}
+export function orbitalMoonShadow(w,frame,moon){
+ return orbitalShadowRadii(w,frame,moon,-1);
+}
+export function orbitalPlanetShadow(w,frame,moon){
+ return orbitalShadowRadii(w,frame,moon,1);
 }
 export function starAtlas(w,width=512,height=256){
  // Angular catalogue cache: strongest source per cell, never painted blobs.

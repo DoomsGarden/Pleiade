@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.081 — eclipse solar sobre el planeta
+
+- Vista orbital muestra la umbra, la penumbra y la antumbra del satélite a distancia finita sobre el planeta. La fracción de estrella visible atenúa la luz directa en cada punto del disco.
+
+---
+
 # Versión de prueba 0.000.00.080 — figura de la Sala
 
 - La figura del banco de pruebas usa las piezas redondeadas del explorador nativo. La ropa, la piel y el cuero tienen acabados diferenciados. Los dos objetos de referencia conservan sus sombras y sus contactos con la figura.

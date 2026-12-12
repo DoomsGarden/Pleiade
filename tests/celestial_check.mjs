@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
-import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite,setMoonInclination,orbitalMoonShadow} from '../dist/celestial.js';
+import {generateWorld,validateWorld,celestialFrame,starAtlas,setMoonPeriod,cloudTransmission,TAU,setSatelliteDistance,orbitalSatellite,setMoonInclination,orbitalMoonShadow,orbitalPlanetShadow} from '../dist/celestial.js';
 const a=generateWorld(12345),b=generateWorld(12345),other=generateWorld(99);
 assert.deepEqual(a,b);assert.notDeepEqual(a.stars,other.stars);assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(a))),a);
 for(const seed of [0,1,4294967295])assert.equal(validateWorld(generateWorld(seed)).stars.length,1800);
@@ -77,6 +77,29 @@ console.log('PASS deterministic catalogues, distinct seeds, export/import, valid
  assert(setMoonInclination(world,undefined));
  assert.deepEqual(celestialFrame(world),legacy);
  console.log('PASS: lunar eclipse cone covers the possible penumbra and is independent of radius scale and camera.');
+}
+
+{
+ const world={...generateWorld(),latitude:0,elapsedDays:.5,moonPeriod:20,moonPhase:1.95*Math.PI,
+              moonInclinationDegrees:0,starRadiusDegrees:.25,satelliteRadiusDegrees:.45};
+ const shadows=(w,eye)=>{
+  const frame=celestialFrame(w),moon=orbitalSatellite(w,frame.moon,eye);
+  return [orbitalPlanetShadow(w,frame,moon),orbitalMoonShadow(w,frame,moon)];
+ };
+ assert.deepEqual(shadows({...world,planetRadiusMeters:1e5},[0,3e6,0]),[null,null]);
+ for(const planetRadiusMeters of [1e5,1e8])for(const distance of [64,256]){
+  const aligned={...world,planetRadiusMeters,satelliteDistanceRadii:distance};
+  const radius=distance*Math.sin(.45*Math.PI/180);
+  const expected=[[distance,radius],null];
+  const cone=Math.asin((1+radius)/distance)+.25*Math.PI/180;
+  const eye=[0,30*planetRadiusMeters,0];
+  assert.deepEqual(shadows(aligned,eye),expected);
+  assert.deepEqual(shadows(aligned,[31*planetRadiusMeters,-planetRadiusMeters,0]),expected);
+  assert.deepEqual(shadows({...aligned,moonPhase:world.moonPhase+cone-1e-5},eye),expected);
+  assert.deepEqual(shadows({...aligned,moonPhase:world.moonPhase+cone+1e-5},eye),[null,null]);
+  assert.deepEqual(shadows({...aligned,moonPhase:world.moonPhase-Math.PI},eye),[null,[distance,radius]]);
+ }
+ console.log('PASS: solar eclipse cone marks finite, sunward alignment at both scales, and rejects the opposite and disjoint cases.');
 }
 
 {
