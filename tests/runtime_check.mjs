@@ -2303,3 +2303,69 @@ console.log('PASS: the Sala shortcut opens the controls and returns to the previ
  view.onclick();
  console.log('PASS: finite satellite tracking keeps orientation through the apparent pole and an antipodal cut. Mock only.');
 }
+
+{
+ const radius=100000;
+ const world={...generateWorld(719),planetRadiusMeters:radius,satelliteDistanceRadii:64,elapsedDays:.5};
+ const view=el('orbit-view'),slider=el('orbit-altitude'),outer=el('orbit-outer'),follow=el('orbit-follow');
+ const orbit=()=>pleiade.report().orbit;
+ const axes=()=>['Right','Up','Forward'].map(axis=>uniformWrites.get('uCamera'+axis));
+ const difference=(a,b)=>Math.hypot(...a.map((value,i)=>value-b[i]));
+ const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
+ const expectView=expected=>assert(axes().every((axis,i)=>difference(axis,expected[i])<1e-7));
+ const expectCenter=()=>{
+  const [x,y,z]=orbit().eye,center=[-x,-y-radius,-z],length=Math.hypot(...center);
+  assert(difference(axes()[2],center.map(value=>value/length))<1e-7);
+ };
+ const observer=()=>{
+  const {eye,position,altitude,longitude,latitude,moving}=orbit();
+  return {eye,position,altitude,longitude,latitude,moving,fov:pleiade.report().celestial.opticalFov};
+ };
+ const focus=target=>{el(`orbit-${target}`).onclick();pleiade.render();};
+ const drag=delta=>{
+  const pointer={pointerType:'mouse',pointerId:719,clientX:250,clientY:250};
+  canvas.onpointerdown(pointer);
+  canvas.onpointermove({...pointer,clientY:pointer.clientY+delta/.006});
+  canvas.onpointerup(pointer);
+  pleiade.render();
+ };
+ pleiade.applyWorld(world);focus('planet');
+ assert.equal(orbit(),null);
+ view.onclick();outer.checked=true;outer.onchange();slider.value='1000';slider.oninput();
+ el('plus').onclick();focus('moon');el('orbit-move').onclick();
+ const from=observer();
+ assert(from.moving&&from.altitude===5660000);
+ focus('planet');expectCenter();
+ assert.deepEqual(observer(),from);
+ assert.equal(orbit().followTarget,undefined);
+ const fixedAxes=axes();
+ drag(.1);expectView(fixedAxes);
+ assert(difference(observer().eye,from.eye)>100000);
+ drag(-.1);
+
+ follow.checked=true;focus('planet');expectCenter();
+ for(const target of ['star','moon','planet']){
+  const start=observer();
+  focus(target);
+  assert.deepEqual(observer(),start);
+  assert.equal(orbit().followTarget,target==='star'?'sun':target);
+ }
+ const start=axes();
+ let previousLatitude=0;
+ for(const latitude of [1.55,Math.PI/2,1.59,-1.55,-Math.PI/2,-1.59,0]){
+  drag(latitude-previousLatitude);expectCenter();
+  previousLatitude=latitude;
+  assert(dot(axes()[0],start[0])>.999999);
+  assert(axes().every(axis=>Math.abs(Math.hypot(...axis)-1)<1e-7));
+  assert.equal(orbit().followTarget,'planet');
+ }
+ assert.equal(observer().fov,from.fov);
+ const tracked=axes();follow.checked=false;follow.onchange();pleiade.render();
+ assert.equal(orbit().followTarget,undefined);expectView(tracked);
+ follow.checked=true;focus('planet');el('orbit-move').onclick();arrow('ArrowLeft');pleiade.render();
+ assert.equal(orbit().followTarget,undefined);
+ assert.equal(follow.checked,false);
+ assert(difference(axes()[2],tracked[2])>.02);
+ view.onclick();
+ console.log('PASS: planet focus preserves observer and lens, follows the radial frame through both poles, and hands off to manual. Mock only.');
+}

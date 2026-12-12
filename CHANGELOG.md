@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.079 — enfoque del planeta
+
+- **Enfocar planeta** centra la vista desde la posición orbital actual y conserva el zoom. Con **Seguir al enfocar**, el planeta permanece centrado mientras mueves la cámara alrededor de él, incluso al cruzar los polos.
+
+---
+
 # Versión de prueba 0.000.00.078 — seguimiento lunar estable
 
 - El seguimiento de un satélite a distancia finita conserva la orientación de la cámara al cruzar su polo aparente y al volver al control manual.

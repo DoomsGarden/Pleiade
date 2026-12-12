@@ -8,7 +8,7 @@ import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.078';
+const VERSION='0.000.00.079';
 const noMoonPole=[0,0,0];
 const noMoonShadow=[0,0];
 const polePitch=Math.PI/2;
@@ -780,9 +780,12 @@ function orbitalFrame(){
  let axes={back,right,up};
  if(orbit.tracking){
   const tracking=orbit.tracking,{target,roll}=tracking;
-  const direction=target==='moon'&&moon?moon.direction:skyFrame[target];
-  if(target==='moon'&&moon)tracking.transported=true;
-  axes=tracking.transported?transportLookAxes(tracking,direction):celestialLookAxes(direction,roll);
+  // Planet tracking uses the radial navigation frame, already transported as the eye moves.
+  if(target!=='planet'){
+   const direction=target==='moon'&&moon?moon.direction:skyFrame[target];
+   if(target==='moon'&&moon)tracking.transported=true;
+   axes=tracking.transported?transportLookAxes(tracking,direction):celestialLookAxes(direction,roll);
+  }
   Object.assign(tracking,axes);
  }else if(orbit.look){
   axes=orbitalLookAxes(orbit.look,back,right,up);
@@ -1289,26 +1292,33 @@ function setupUI(){
  const focusOrbitTarget=target=>{
   if(!orbit)return;
   clearPointerState();
-  const frame=celestialFrame(world);
-  const {eye,back,right}=orbitalPose();
-  const moon=target==='moon'?orbitalSatellite(world,frame.moon,eye):null;
-  const direction=moon?.direction??frame[target];
-  const look=orbitLookAt(direction);
-  if(followOrbit.checked){
-   const screen=orbitalLookAxes(look,back,right,math.cross(back,right));
-   if(moon)orbit.tracking={...screen,target,transported:true};
-   else{
-    const reference=celestialLookAxes(direction);
-    const roll=Math.atan2(math.dot(screen.right,reference.up),math.dot(screen.right,reference.right));
-    orbit.tracking={...celestialLookAxes(direction,roll),target,roll};
+  if(target==='planet'){
+   const {back,right}=orbitalFrameAxes();
+   orbit.look={yaw:0,pitch:0};
+   orbit.tracking=followOrbit.checked?{target,back,right,up:math.cross(back,right)}:null;
+  }else{
+   const frame=celestialFrame(world);
+   const {eye,back,right}=orbitalPose();
+   const moon=target==='moon'?orbitalSatellite(world,frame.moon,eye):null;
+   const direction=moon?.direction??frame[target];
+   const look=orbitLookAt(direction);
+   if(followOrbit.checked){
+    const screen=orbitalLookAxes(look,back,right,math.cross(back,right));
+    if(moon)orbit.tracking={...screen,target,transported:true};
+    else{
+     const reference=celestialLookAxes(direction);
+     const roll=Math.atan2(math.dot(screen.right,reference.up),math.dot(screen.right,reference.right));
+     orbit.tracking={...celestialLookAxes(direction,roll),target,roll};
+    }
    }
+   orbit.look=look;
   }
-  orbit.look=look;
   syncOrbitUI();
   panel(false);
   canvas.focus?.({preventScroll:true});
   if(state.paused)render();
  };
+ $('orbit-planet').onclick=()=>focusOrbitTarget('planet');
  $('orbit-star').onclick=()=>focusOrbitTarget('sun');
  $('orbit-moon').onclick=()=>focusOrbitTarget('moon');
  $('flight-return').onclick=()=>endFlight(true);
