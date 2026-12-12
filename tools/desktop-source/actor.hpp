@@ -10,6 +10,8 @@ inline constexpr ActorPalette fieldActor{
     {.13f, .29f, .24f}, {.095f, .115f, .14f}, {.56f, .31f, .20f}, {.15f, .092f, .060f}, {.57f, .30f, .12f}};
 inline constexpr ActorPalette scoutActor{
     {.075f, .21f, .36f}, {.085f, .115f, .155f}, {.56f, .31f, .20f}, {.15f, .092f, .060f}, {.10f, .53f, .76f}};
+inline constexpr float actorCanvasRoughness = .91f, actorLeatherRoughness = .52f, actorSkinRoughness = .66f;
+inline constexpr V3 actorCapColor{.058f, .075f, .086f};
 
 // A 120-triangle rounded part shared by limbs, clothing and the face.
 inline void buildActorPartMesh(std::vector<Vertex> &vertices, std::vector<uint32_t> &indices) {
@@ -71,8 +73,8 @@ inline void appendActor(Scene &scene, V3 feet, V3 heading, const ActorPalette &p
         scene.objects.push_back({center, {limit(0), limit(1), limit(2)}, mesh,
                                 {model, {color.x, color.y, color.z, 1}, {roughness, 0, 0, 0}}});
     };
-    constexpr float canvas = .91f, leather = .52f, skin = .66f;
-    constexpr V3 cap{.058f, .075f, .086f}, rubber{.047f, .047f, .043f};
+    constexpr float canvas = actorCanvasRoughness, leather = actorLeatherRoughness, skin = actorSkinRoughness;
+    constexpr V3 cap = actorCapColor, rubber{.047f, .047f, .043f};
     const auto box = MeshType::BeveledBox;
     part(offset({0, .939f, 0}), {.326f, .197f, .229f}, palette.trousers, canvas);
     part(offset({0, 1.235f, 0}), {.416f, .537f, .258f}, palette.jacket, canvas);

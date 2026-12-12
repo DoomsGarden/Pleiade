@@ -1,9 +1,9 @@
 const cycleByMotion={reposo:0,marcha:1.55,carrera:2.55};
-const emission=[.22,.72,1.0];
-const areaEmission=[.43,1.0,.38];
+const emission=[.22,.72,1.0,.72];
+const areaEmission=[.43,1.0,.38,.72];
 const references=[
-    {position:[-2.2,.46,-1.7],size:[1.2,.92,1.2],color:[.40,.30,.21]},
-    {position:[2.4,.95,-2.8],size:[1.15,1.9,1.15],color:[.42,.43,.45]},
+    {position:[-2.2,.46,-1.7],size:[1.2,.92,1.2],material:[.40,.30,.21,.72]},
+    {position:[2.4,.95,-2.8],size:[1.15,1.9,1.15],material:[.42,.43,.45,.72]},
 ];
 const positionLimits={x:9,z:12};
 const positionScale=10; // the sliders use a tenth of a metre per step
@@ -91,38 +91,38 @@ export function activateHallEffect(trial,kind){
     trial.effect={kind,age:0,x:trial.x,z:trial.z};
 }
 
-function instance(x,y,z,sx,sy,sz,color,yaw=0,tilt=0,glow=0){
+function instance(x,y,z,sx,sy,sz,[r,g,b,roughness],yaw=0,tilt=0,glow=0){
     const c=Math.cos(yaw),s=Math.sin(yaw),p=Math.cos(tilt),q=Math.sin(tilt);
     return [
         sx*c,0,-sx*s,0, sy*s*q,sy*p,sy*c*q,0, sz*s*p,-sz*q,sz*c*p,0,
-        x,y,z,1,...color,1,.72,0,glow>0?150:0,glow,
+        x,y,z,1,r,g,b,1,roughness,0,glow>0?150:0,glow,
     ];
 }
 
-export function hallTrialFrame(trial){
+export const hallReferenceInstances=new Float32Array(references.flatMap(
+    ({position,size,material})=>instance(...position,...size,material)));
+
+export function hallTrialFrame(trial,{jacket,trousers,skin,leather,cap}){
     const body=[],effects=[];
     const c=Math.cos(trial.yaw),s=Math.sin(trial.yaw);
     const phase=trial.clock*(cycleByMotion[trial.motion]??0)*2*Math.PI;
     const stride=trial.motion==='carrera'?.68:trial.motion==='marcha'?.42:0;
-    const torso=[.29,.40,.48],joint=[.17,.23,.27],face=[.55,.37,.28],boot=[.19,.13,.09];
-    const part=(x,y,z,sx,sy,sz,color,tilt=0)=>{
-        body.push(...instance(trial.x+x*c+z*s,y,trial.z-x*s+z*c,sx,sy,sz,color,trial.yaw,tilt));
+    const part=(x,y,z,sx,sy,sz,material,tilt=0)=>{
+        body.push(...instance(trial.x+x*c+z*s,y,trial.z-x*s+z*c,sx,sy,sz,material,trial.yaw,tilt));
     };
-    part(0,1.28,0,.42,.49,.25,torso);
-    part(0,.96,0,.33,.18,.23,joint);
-    part(0,1.64,.015,.19,.23,.18,face);
-    part(0,1.758,.025,.21,.08,.23,joint);
-    part(0,1.28,-.18,.27,.34,.15,boot);
+    part(0,1.28,0,.42,.49,.25,jacket);
+    part(0,.96,0,.33,.18,.23,trousers);
+    part(0,1.64,.015,.19,.23,.18,skin);
+    part(0,1.758,.025,.21,.08,.23,cap);
+    part(0,1.28,-.18,.27,.34,.15,leather);
     for(const side of [-1,1]){
         const swing=side*stride*Math.sin(phase);
-        part(side*.28,1.28,-Math.sin(swing)*.14,.12,.32,.13,torso,-swing);
-        part(side*.29,1.025,-Math.sin(swing)*.36,.10,.26,.11,joint,-swing);
-        part(side*.095,.69,Math.sin(swing)*.22,.15,.46,.17,joint,swing);
-        part(side*.095,.30,Math.sin(swing)*.55,.135,.34,.145,joint,swing*.62);
-        part(side*.095,.09+Math.max(0,Math.sin(swing)*.14),.045+Math.sin(swing)*.67,.16,.17,.27,boot);
+        part(side*.28,1.28,-Math.sin(swing)*.14,.12,.32,.13,jacket,-swing);
+        part(side*.29,1.025,-Math.sin(swing)*.36,.10,.26,.11,jacket,-swing);
+        part(side*.095,.69,Math.sin(swing)*.22,.15,.46,.17,trousers,swing);
+        part(side*.095,.30,Math.sin(swing)*.55,.135,.34,.145,trousers,swing*.62);
+        part(side*.095,.09+Math.max(0,Math.sin(swing)*.14),.045+Math.sin(swing)*.67,.16,.17,.27,leather);
     }
-    if(trial.references)
-        for(const {position,size,color} of references)body.push(...instance(...position,...size,color));
     if(trial.effect){
         const {kind,age,x,z}=trial.effect;
         const target=kind==='target';

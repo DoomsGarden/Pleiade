@@ -6,9 +6,9 @@ import {moveDetached,plantContact} from './plant_contact.js';
 import {ceiling,planetaryCeiling,flightClearance,flightLimits,fly} from './flight.js?v=0.000.00.057';
 import {readFlightAnchor} from './space_position.js?v=0.000.00.057';
 import {bridgeAscentCeiling,bridgeDescentFloor,bridgeOverview,createRiverBridge} from './river_bridge.js?v=0.000.00.051';
-import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.053';
+import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallReferenceInstances,hallRingMesh,hallTrialFrame,moveHallTrial,setHallReferences} from './hall_trial.js?v=0.000.00.080';
 const $=id=>document.getElementById(id), canvas=$('view');
-const VERSION='0.000.00.079';
+const VERSION='0.000.00.080';
 const noMoonPole=[0,0,0];
 const noMoonShadow=[0,0];
 const polePitch=Math.PI/2;
@@ -55,7 +55,7 @@ const buildingNames={cabin:'La cabaña',stone:'El refugio de piedra',shelter:'El
  'storehouse-3':'Almacén generado · 3 crujías','storehouse-4':'Almacén generado · 4 crujías',hall:'Sala de pruebas'};
 const hallTrial=createHallTrial();
 const inHall=()=>state.scene==='building'&&state.buildingForm==='hall';
-let hallLights=[],hallLightColors=[],hallOutsideFov,hallShadowStep=-1,lastBuildingForm='cabin';
+let hallLights=[],hallLightColors=[],hallReferenceBatch,hallOutsideFov,hallShadowStep=-1,lastBuildingForm='cabin';
 const shoreNames={lake:'La orilla',river:'El río',falls:'La cascada'};
 const bridgeStyles=['timber','roman','gothic'];
 const limits={eco:{size:640,shadow:512,mid:30000,near:9000},balanced:{size:960,shadow:1024,mid:36000,near:54000},detail:{size:1280,shadow:2048,mid:41000,near:150000}};
@@ -94,10 +94,11 @@ function makeMesh(item, vertices, indices, stride) {
  for(let i=0;i<6;i++){gl.enableVertexAttribArray(2+i);gl.vertexAttribPointer(2+i,4,gl.FLOAT,false,96,i*16);gl.vertexAttribDivisor(2+i,1);}
  meshes.set(item.id,mesh);
 }
-async function loadMesh(item){
+async function loadMesh(item,id=item.id){
  const [vertices,indices]=await Promise.all([fetchData(`assets/mesh-${item.id}.vbo`,'buffer'),fetchData(`assets/mesh-${item.id}.ibo`,'buffer')]);
  const stride=sceneData.vertexStride??24;
- makeMesh(item,vertices,indices,stride);
+ makeMesh({...item,id},vertices,indices,stride);
+ if(id!==item.id)return;
  if(item.id===sceneData.meshIds.box)bridgeBoxGeometry={vertices:new Float32Array(vertices),indices:new Uint32Array(indices),stride:stride/4};
  if(item.id===sceneData.meshIds.rock){
   const data=new Float32Array(vertices);
@@ -827,16 +828,17 @@ function clampHallEye(eye){
 function setQuality(name){state.quality=name;$('quality').value=name;if(state.ready){drawAnchor=null;resizeShadow();resize();}}
 function drawGroup(g){gl.bindVertexArray(g.mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,g.mesh.count,gl.UNSIGNED_INT,0,g.instances);}
 function drawGroups(){for(const g of groups)drawGroup(g);}
+function uploadHallBatch(id,data,castsShadow){
+ const mesh=meshes.get(id);
+ gl.bindBuffer(gl.ARRAY_BUFFER,mesh.instances);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+ return {mesh,instances:data.length/24,castsShadow};
+}
 function hallDrawBatches(){
- const {body,effects}=hallTrialFrame(hallTrial);
- const batches=[];
- for(const [id,data] of [['hall-trial-body',body],['hall-trial-ring',effects]]){
-  if(!data.length)continue;
-  const mesh=meshes.get(id);
-  gl.bindBuffer(gl.ARRAY_BUFFER,mesh.instances);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
-  batches.push({mesh,instances:data.length/24});
- }
+ const {body,effects}=hallTrialFrame(hallTrial,sceneData.hallActorMaterials);
+ const batches=[uploadHallBatch('hall-trial-body',body,true)];
+ if(hallTrial.references)batches.push(hallReferenceBatch);
+ if(effects.length)batches.push(uploadHallBatch('hall-trial-ring',effects,false));
  return batches;
 }
 function drawWater(c){
@@ -1007,7 +1009,7 @@ function render(){if(!state.ready||gl.isContextLost())return;
   gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFbo);gl.viewport(0,0,shadowSize,shadowSize);gl.clear(gl.DEPTH_BUFFER_BIT);
   const p=programs.shadow;gl.useProgram(p.id);um(p,'uVP',lightVP);uf(p,'uTime',state.time);uf(p,'uWind',climate.wind);
   gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4);drawGroups();
-  if(hallBatches.length)drawGroup(hallBatches[0]);
+  for(const batch of hallBatches)if(batch.castsShadow)drawGroup(batch);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   shadowDirty=false;shadowWindStep=windStep;shadowWind=climate.wind;
  }
@@ -1417,10 +1419,20 @@ async function start(){setupUI();$('quality').value=state.quality;gl=canvas.getC
   if(mesh.far!==undefined)needed.add(mesh.far);
   if(mesh.mid!==undefined)needed.add(mesh.mid);
  }
- await Promise.all(sceneData.meshes.filter(m=>needed.has(m.id)).map(loadMesh));
+ const meshLoads=sceneData.meshes.filter(m=>needed.has(m.id)).map(mesh=>loadMesh(mesh));
+ if(sceneData.buildingForms.hall){
+  const actor=sceneData.meshes.find(mesh=>mesh.id===sceneData.meshIds.actorRounded);
+  if(!actor)throw Error('El paquete de la Sala no incluye la malla de la figura.');
+  meshLoads.push(loadMesh(actor,'hall-trial-body'));
+ }
+ await Promise.all(meshLoads);
  if(sceneData.buildingForms.hall){
   const {vertices,indices,stride}=bridgeBoxGeometry;
-  makeMesh({id:'hall-trial-body',indices:indices.length},vertices,indices,stride*4);
+  makeMesh({id:'hall-trial-references',indices:indices.length},vertices,indices,stride*4);
+  const referenceMesh=meshes.get('hall-trial-references');
+  gl.bindBuffer(gl.ARRAY_BUFFER,referenceMesh.instances);
+  gl.bufferData(gl.ARRAY_BUFFER,hallReferenceInstances,gl.STATIC_DRAW);
+  hallReferenceBatch={mesh:referenceMesh,instances:hallReferenceInstances.length/24,castsShadow:true};
   const ring=hallRingMesh();
   makeMesh({id:'hall-trial-ring',indices:ring.indices.length},ring.vertices,ring.indices,32);
   const lights=(sceneData.hallLights??[]).slice(0,8);

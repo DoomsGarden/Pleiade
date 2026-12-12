@@ -1,3 +1,9 @@
+# Versión de prueba 0.000.00.080 — figura de la Sala
+
+- La figura del banco de pruebas usa las piezas redondeadas del explorador nativo. La ropa, la piel y el cuero tienen acabados diferenciados. Los dos objetos de referencia conservan sus sombras y sus contactos con la figura.
+
+---
+
 # Versión de prueba 0.000.00.079 — enfoque del planeta
 
 - **Enfocar planeta** centra la vista desde la posición orbital actual y conserva el zoom. Con **Seguir al enfocar**, el planeta permanece centrado mientras mueves la cámara alrededor de él, incluso al cruzar los polos.

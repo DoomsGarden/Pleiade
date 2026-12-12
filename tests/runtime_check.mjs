@@ -10,7 +10,7 @@ import {cloudTransmission,generateWorld} from '../dist/celestial.js';
 import {activateHallEffect,advanceHallTrial,createHallTrial,hallBounds,hallCeiling,hallRingMesh,hallTrialContactRadius,hallTrialFrame} from '../dist/hall_trial.js';
 const weatherDraws=[];
 let id=0,boundFbo=null,activeUnit=0,currentProgram=null;const attachments=new Map(),textures=new Map(),buffers=new Map();let drawCalls=0;const uniformWrites=new Map();
-let boundVao,sceneSubmissions,shadowPasses=0;
+let boundVao,sceneSubmissions,shadowSubmissions,shadowPasses=0;
 const instanceBuffers=new WeakMap(), instanceData=new WeakMap();
 const constants=new Map();const mk=()=>({id:++id});const methods={NO_ERROR:0,
  createFramebuffer:()=>{const f=mk();attachments.set(f,new Set());return f;},bindFramebuffer:(_,f)=>boundFbo=f,
@@ -24,6 +24,7 @@ const constants=new Map();const mk=()=>({id:++id});const methods={NO_ERROR:0,
  useProgram:p=>currentProgram=p,drawElementsInstanced:(_,count,__,___,n)=>{
   assert(count>0&&n>0);
   if(sceneSubmissions&&boundFbo?.isScene)sceneSubmissions.push({count,data:instanceData.get(instanceBuffers.get(boundVao))});
+  if(shadowSubmissions&&boundFbo&&!boundFbo.isScene)shadowSubmissions.push({count,data:instanceData.get(instanceBuffers.get(boundVao))});
   draw();
  },drawArrays:(mode,first,count)=>{
   if(mode===gl.POINTS)weatherDraws.push([uniformWrites.get('uWeatherKind'),count]);
@@ -1168,9 +1169,12 @@ for(const mode of ['river','falls']){
 console.log('PASS: both rendered approaches on all three bridges, diagonal deck joints and descent from below.');
 
 const hall=createHallTrial();
-const restingTrial=hallTrialFrame(hall);
+const hallFrame=trial=>hallTrialFrame(trial,geometry.hallActorMaterials);
+const restingTrial=hallFrame(hall);
+assert.equal(restingTrial.body.length,15*24);
+assert.deepEqual([restingTrial.body[20],restingTrial.body[2*24+20],restingTrial.body[4*24+20]],[.91,.66,.52]);
 for(let frame=0;frame<60;frame++){
- const {body}=hallTrialFrame({...hall,motion:'carrera',clock:frame/120,yaw:frame*Math.PI/30,references:false});
+ const {body}=hallFrame({...hall,motion:'carrera',clock:frame/120,yaw:frame*Math.PI/30});
  for(let i=0;i<body.length;i+=24){
   for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [-.5,.5]){
    const sx=body[i+12]+body[i]*x+body[i+4]*y+body[i+8]*z;
@@ -1183,28 +1187,28 @@ assert.equal(hall.playing,false);
 assert.equal(restingTrial.effects.length,0);
 hall.motion='marcha';
 advanceHallTrial(hall,.2);
-assert.deepEqual(hallTrialFrame(hall),restingTrial,'a selected animation waits for playback');
+assert.deepEqual(hallFrame(hall),restingTrial,'a selected animation waits for playback');
 hall.playing=true;
 advanceHallTrial(hall,.2);
-const walkingTrial=hallTrialFrame(hall);
+const walkingTrial=hallFrame(hall);
 assert.notDeepEqual(walkingTrial.body,restingTrial.body);
 hall.playing=false;
 advanceHallTrial(hall,.8);
-assert.deepEqual(hallTrialFrame(hall),walkingTrial,'pausing holds the pose');
+assert.deepEqual(hallFrame(hall),walkingTrial,'pausing holds the pose');
 const rotation=trial=>trial.body.slice(0,3);
 hall.yaw=Math.PI/2;
-assert.notDeepEqual(rotation(walkingTrial),rotation(hallTrialFrame(hall)));
+assert.notDeepEqual(rotation(walkingTrial),rotation(hallFrame(hall)));
 hall.x=2;
 hall.z=3;
 activateHallEffect(hall,'target');
-assert.equal(hallTrialFrame(hall).effects[12],2);
+assert.equal(hallFrame(hall).effects[12],2);
 hall.x=4;
-assert.equal(hallTrialFrame(hall).effects[12],4,'the target effect follows the manipulated model');
+assert.equal(hallFrame(hall).effects[12],4,'the target effect follows the manipulated model');
 activateHallEffect(hall,'area');
 hall.x=8;
-assert.equal(hallTrialFrame(hall).effects[12],4,'the area stays at its activation point');
+assert.equal(hallFrame(hall).effects[12],4,'the area stays at its activation point');
 advanceHallTrial(hall,1.6);
-assert.equal(hallTrialFrame(hall).effects.length,0);
+assert.equal(hallFrame(hall).effects.length,0);
 const trialRing=hallRingMesh();
 assert.equal(trialRing.indices.length/3,96);
 assert(trialRing.indices.every(i=>i<trialRing.vertices.length/8));
@@ -1219,6 +1223,20 @@ assert.equal(el('hall-controls').hidden,false);
 assert.equal(el('hall-controls').open,true);
 pleiade.render();
 assert.equal(uniformWrites.get('uHallLightCount'),8);
+sceneSubmissions=[];shadowSubmissions=[];
+el('hall-target').onclick();
+pleiade.render();
+const hallDraw=(submissions,count,length)=>submissions.find(draw=>draw.count===count&&draw.data?.length===length);
+const actorIndices=geometry.meshes.find(mesh=>mesh.id===geometry.meshIds.actorRounded).indices;
+const referenceIndices=geometry.meshes.find(mesh=>mesh.id===geometry.meshIds.box).indices;
+for(const submissions of [sceneSubmissions,shadowSubmissions]){
+ assert(hallDraw(submissions,actorIndices,15*24));
+ assert(hallDraw(submissions,referenceIndices,2*24));
+}
+assert(hallDraw(sceneSubmissions,trialRing.indices.length,24));
+assert(!hallDraw(shadowSubmissions,trialRing.indices.length,24));
+sceneSubmissions=undefined;shadowSubmissions=undefined;
+el('hall-reset').onclick();
 const slideHall=(axis,value)=>{
  const input=el('hall-'+axis);
  input.value=String(value);

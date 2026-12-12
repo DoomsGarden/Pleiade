@@ -1,4 +1,5 @@
 #define SDL_MAIN_HANDLED
+#include "actor.hpp"
 #include "construction.hpp"
 #include "renderer.hpp"
 #include <SDL.h>
@@ -96,7 +97,22 @@ struct PreviewExporter {
         meta << ']';
         meta << ",\"meshIds\":{\"rock\":" << int(MeshType::RockDetail) << ",\"box\":" << int(MeshType::BeveledBox)
              << ",\"roof\":" << int(MeshType::Roof) << ",\"vine\":" << int(MeshType::VineStem)
-             << ",\"wood\":" << int(MeshType::TreeWood) << ",\"branch\":" << int(MeshType::Branch) << "}";
+             << ",\"wood\":" << int(MeshType::TreeWood) << ",\"branch\":" << int(MeshType::Branch)
+             << ",\"actorRounded\":" << int(MeshType::ActorRounded) << "}";
+        auto actorMaterial = [&](const char *name, V3 color, float roughness) {
+            meta << '"' << name << "\":[" << color.x << ',' << color.y << ',' << color.z << ',' << roughness << ']';
+        };
+        meta << ",\"hallActorMaterials\":{";
+        actorMaterial("jacket", fieldActor.jacket, actorCanvasRoughness);
+        meta << ',';
+        actorMaterial("trousers", fieldActor.trousers, actorCanvasRoughness);
+        meta << ',';
+        actorMaterial("skin", fieldActor.skin, actorSkinRoughness);
+        meta << ',';
+        actorMaterial("leather", fieldActor.leather, actorLeatherRoughness);
+        meta << ',';
+        actorMaterial("cap", actorCapColor, actorCanvasRoughness);
+        meta << '}';
         meta << ",\"plants\":{";
         auto flat = [](float, float) { return 0.f; };
         for (const auto &[name, species] : {
